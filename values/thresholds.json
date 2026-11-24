@@ -1,6 +1,6 @@
 {
   "$comment": "apmcm-b 阈值唯一来源。SKILL.md / 模型库 / scripts 只引用此处，冲突以此为准。",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compile": {
     "runs": 2,
     "maxErrorLines": 0,
@@ -14,7 +14,8 @@
   "figures": {
     "minDpi": 300,
     "minWidthPx": 900,
-    "note": "PNG 有效 DPI >= 300（无 DPI 元数据时按像素宽度 >= minWidthPx 折算），图内不得有标题文字"
+    "maxFigures": 12,
+    "note": "PNG 有效 DPI >= 300（无 DPI 元数据时按像素宽度 >= minWidthPx 折算），图内不得有标题文字；正文图超过 maxFigures 给 WARN"
   },
   "params": {
     "minRows": 10,

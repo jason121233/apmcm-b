@@ -59,7 +59,7 @@ DEFAULT_CFG = {
         "minModels": 3,
         "minEdaFigures": 3,
     },
-    "figures": {"minDpi": 300, "minWidthPx": 900},
+    "figures": {"minDpi": 300, "minWidthPx": 900, "maxFigures": 12},
     "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3},
 }
 
@@ -150,6 +150,11 @@ def check_artifacts(root: Path, phase: str, allow_missing: list[str], rep: Repor
             rep.add(check, "FAIL", f"missing required artifact: {label} ({' / '.join(patterns)})")
 
     need_any(["求解/模型推导/框架设计.md"], "phase0 framework")
+    fw = root / "求解" / "模型推导" / "框架设计.md"
+    if fw.is_file() and not re.search(r"真题|历年|20\d{2}", read_text(fw)):
+        rep.add("artifacts", "WARN",
+                "框架设计缺『真题参照』：写明同类年份/题号与复用模块（工程主线必写）",
+                rel(fw, root))
     if PHASES[phase] >= PHASES["solve"]:
         need_any(["求解/模型推导/问题*_数学推导.md"], "per-problem derivation")
         need_any(["求解/符号与单位表.md"], "symbol & unit table")
@@ -307,6 +312,9 @@ def check_figures(root: Path, rep: Report, allow_missing: list[str], cfg: dict) 
         rep.add("figures", "PASS", f"{len(figs)} figures meet DPI/width rule")
     elif not bad_dpi:
         rep.add("figures", "PASS", f"{len(figs)} figures meet DPI rule (some narrow)")
+    limit = cfg["figures"].get("maxFigures", 12)
+    if len(figs) > limit:
+        rep.add("figures", "WARN", f"{len(figs)} 张图 > 配额 {limit} 张（正文图 ≤12，多余挪附录）")
 
 
 def check_latex(root: Path, rep: Report, allow_missing: list[str]) -> None:
@@ -357,7 +365,7 @@ def detect_type(root: Path) -> str:
     path = root / "求解" / "模型推导" / "框架设计.md"
     if not path.is_file():
         return ""
-    m = re.search(r"题型\s*[:：]\s*(B[1-4](?:-[1-3])?)", read_text(path))
+    m = re.search(r"题型\s*[:：]\s*(B[1-4](?:-[1-3])?(?:\s*\+\s*B[1-4](?:-[1-3])?)?)", read_text(path))
     return m.group(1) if m else ""
 
 
@@ -435,7 +443,7 @@ def check_engineering(root: Path, rep: Report, cfg: dict) -> None:
     eng = cfg["engineering"]
     kind = detect_type(root)
     is_phys = kind[:2] in ("B1", "B2", "B3")
-    is_layout = kind[:2] == "B3"
+    is_layout = kind[:2] == "B3" or "+B3" in kind
 
     # 1) 降级声明
     if is_phys:
@@ -520,8 +528,35 @@ def check_data(root: Path, rep: Report, cfg: dict) -> None:
     """B4 数据题门禁：数据核检六项、回测折数、模型数与指标列、区间、EDA 图。"""
     dcfg = cfg.get("data", {})
     kind = detect_type(root)
+    if "+B4" in kind:
+        # 混合题：数据只做参数标定/验证，必须有"数据→参数"映射表
+        mp = root / "求解" / "数据参数映射.csv"
+        if not mp.is_file():
+            rep.add("data", "FAIL", "B1+B4 混合题需要 求解/数据参数映射.csv（测点→参数→置信区间）")
+        else:
+            rows = [r for r in read_csv_rows(mp) if any((v or "").strip() for v in r.values())]
+            if not rows:
+                rep.add("data", "FAIL", "数据参数映射.csv 为空或不可解析", rel(mp, root))
+            else:
+                header = header_keys(rows[0])
+                need_cols = ["测点", "参数", "标定方法", "置信区间"]
+                missing = [c for c in need_cols
+                           if not any(c in h for h in header)]
+                if missing:
+                    rep.add("data", "FAIL", "数据参数映射缺列: " + ", ".join(missing),
+                            rel(mp, root))
+                elif len(rows) < 2:
+                    rep.add("data", "FAIL", "数据参数映射至少 2 行（至少标定 2 个参数）",
+                            rel(mp, root))
+                else:
+                    rep.add("data", "PASS", f"数据→参数映射 {len(rows)} 行", rel(mp, root))
+        cands = [p for p in project_files(root, "求解/验证/*.csv")
+                 if ("误差" in p.name or "区间" in p.name)]
+        if not cands:
+            rep.add("data", "WARN", "混合题建议补 求解/验证/误差与区间.csv（留出段验证误差）")
+        return
     if not kind.startswith("B4"):
-        rep.add("data", "SKIP", f"题型 {kind or '未判定'} 非 B4，跳过数据项")
+        rep.add("data", "SKIP", f"题型 {kind or '未判定'} 非纯 B4，跳过数据项")
         return
 
     # 1) 数据核检六项
@@ -536,6 +571,9 @@ def check_data(root: Path, rep: Report, cfg: dict) -> None:
             rep.add("data", "FAIL", "数据核检缺项: " + ", ".join(missing), rel(path, root))
         else:
             rep.add("data", "PASS", "数据核检六项齐全", rel(path, root))
+            blanks = text.count("____")
+            if blanks >= 5:
+                rep.add("data", "WARN", f"数据核检仍有 {blanks} 处空白未填", rel(path, root))
 
     # 2) 滚动回测
     bt = root / "求解" / "验证" / "回测.csv"
