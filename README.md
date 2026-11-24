@@ -30,7 +30,9 @@ apmcm-b/
 │   ├── 审稿/              # 三席盲评评分卡（六维，含工程可行性维）
 │   └── 论文/              # 中文赛 / 英文赛 LaTeX 模板 + 编译说明
 ├── scripts/
-│   ├── verify_b.py        # 11 项确定性门禁（退出码 0/1/2/3）
+│   ├── verify_b.py        # 12 项确定性门禁（退出码 0/1/2/3）
+│   ├── consistency.py     # 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim）
+│   ├── freeze_stamp.py    # 生成 % frozen-source: <path> sha256:<hex> 溯源戳
 │   ├── tmm.py             # 多层膜 TMM：R/T/A/1-R 谱（2021/2025 类题；金属基底用 1-R 当发射率）
 │   ├── gci.py             # 三套网格 Richardson 外推 + GCI（2022/2023/2024 类题）
 │   ├── thermal_network.py # 1D 稳态热阻网络（无 CFD 时的降级建模）
@@ -69,6 +71,18 @@ python scripts\thermal_network.py --nodes 求解\nodes.csv --links 求解\links.
 
 脚本都是纯标准库（无 numpy 也能跑）；结果要进 `结果/` 与 `冻结数字.json`，论文写清版本与输入参数。
 
+### 论文溯源戳
+
+```powershell
+# 表/引文上一行插入：% frozen-source: 求解\结果\tmm.csv sha256:<hex>
+python scripts\freeze_stamp.py 求解\结果\tmm.csv
+
+# 然后跑 paper 阶段门禁，哈希不符会 FAIL
+python scripts\verify_b.py --root . --phase paper
+```
+
+大表（≥12 个数）与引文块（≥3 个数）没有戳就阻断；手填表写 `% frozen-source: manual`。`求解/claim映射表.csv` 记录"文中数字 → 冻结键"，由 `consistency` 校验。
+
 ## 门禁查什么
 
 | 检查 | 内容 | 阻断 |
@@ -78,6 +92,7 @@ python scripts\thermal_network.py --nodes 求解\nodes.csv --links 求解\links.
 | numbers | 论文数字与 `求解/冻结数字.json` 一致 | 是（缺失）/ 接近不等给 WARN |
 | figures | PNG 有效 DPI ≥300 或宽度 ≥900 px；>12 张给 WARN | 是 |
 | latex | `论文.log` 中 `!` 错误行 = 0、交叉引用无 undefined | 是 |
+| consistency | 论文与 `求解/` 的六类跨位置冲突：绝对化措辞与 <95% 同句、区间算术、`frozen-source` 哈希、大表/引文溯源、claim 映射表 | 是 |
 | units | 符号表 ≥8 行且含单位/量纲列 | 是 |
 | params | 参数来源表 ≥10 行、来源合法、"假设"≤30%（B4 自动跳过） | 是 |
 | engineering | 降级声明四字段、守恒残差 ≤2%、初值 ≥3 与算法 ≥2、Pareto ≥5 点（B4 自动跳过） | 是（按题型） |

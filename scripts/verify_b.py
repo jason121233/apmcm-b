@@ -22,9 +22,14 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from consistency import check_consistency as _check_consistency
+except ImportError:  # 单文件运行且 consistency.py 缺失时仍能给出可读失败
+    _check_consistency = None
+
 PHASES = {"frame": 1, "solve": 2, "paper": 3, "review": 4}
 ALL_CHECKS = ["artifacts", "placeholders", "numbers", "figures", "latex",
-              "units", "params", "engineering", "perf", "data", "review"]
+              "units", "params", "engineering", "perf", "data", "consistency", "review"]
 
 TEXT_SUFFIX = {".md", ".tex", ".csv", ".json", ".py", ".txt"}
 SKIP_DIRS = {".git", "__pycache__", "templates", "模型库", "scripts", "values", "node_modules"}
@@ -58,6 +63,13 @@ DEFAULT_CFG = {
         "requiredChecklistItems": ["样本期", "时间粒度", "缺失率", "异常处理", "泄漏检查", "单位口径"],
         "minModels": 3,
         "minEdaFigures": 3,
+    },
+    "consistency": {
+        "absoluteMaxPercent": 95,
+        "arithmeticTolerancePct": 0.5,
+        "arithmeticAbsFloor": 0.001,
+        "quoteNumberThreshold": 3,
+        "tableStampMinNumbers": 12,
     },
     "figures": {"minDpi": 300, "minWidthPx": 900, "maxFigures": 12},
     "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3},
@@ -674,6 +686,30 @@ def check_perf(root: Path, rep: Report) -> None:
         rep.add("perf", "FAIL", "缺少方案/方法对比表（结果 CSV 表头含『方案』或『方法』且 ≥2 行）")
 
 
+def check_consistency(root: Path, rep: Report, cfg: dict) -> None:
+    """跨位置一致性：绝对化措辞/区间算术/溯源哈希/引文/表格/claim 表。"""
+    if _check_consistency is None:
+        rep.add("consistency", "FAIL", "consistency.py 缺失，无法执行跨位置一致性检查")
+        return
+    paper_dir = root / "论文"
+    if not paper_dir.is_dir():
+        rep.add("consistency", "SKIP", "no 论文/ directory")
+        return
+    try:
+        result = _check_consistency(paper_dir, cfg, root)
+    except Exception as exc:  # noqa: BLE001 - 门禁要给出可读错误而不是崩栈
+        rep.add("consistency", "FAIL", f"consistency crashed: {exc}")
+        return
+    status = str(result.get("status", "FAIL"))
+    detail = str(result.get("detail", ""))
+    if status == "N/A":
+        rep.add("consistency", "SKIP", detail)
+    elif status == "FAIL":
+        rep.add("consistency", "FAIL", detail)
+    else:
+        rep.add("consistency", "PASS", detail)
+
+
 def check_review(root: Path, rep: Report, cfg: dict) -> None:
     seats = project_files(root, "审稿/seat-*.json")
     floor = cfg["review"].get("floor", 70)
@@ -748,6 +784,7 @@ def main(argv: list[str] | None = None) -> int:
         ("numbers", "paper", lambda: check_numbers(root, rep, args.allow_missing)),
         ("figures", "paper", lambda: check_figures(root, rep, args.allow_missing, cfg)),
         ("latex", "paper", lambda: check_latex(root, rep, args.allow_missing)),
+        ("consistency", "paper", lambda: check_consistency(root, rep, cfg)),
         ("review", "review", lambda: check_review(root, rep, cfg)),
     ]
     for name, start, fn in checks:

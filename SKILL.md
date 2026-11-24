@@ -1,7 +1,7 @@
 ---
 name: apmcm-b
 description: "亚太杯 APMCM B 题专用求解技能，按真题分布以工程器物线为主轨：机理建模、外形/膜系/尺寸优化、多物理场耦合、布局与数量优化、方案比选与工程可行性；数据统计线（附件时序/表格的清洗、相关性、回归、预测、风险、聚类分类）作为副轨与混合题支撑。用户贴出 B 题、要求按 B 题口径建模/编码/写论文/评审时触发：先判工程题还是数据题（B1 单场器件 / B2 多物理场 / B3 布局系统 / B4 数据，B4-1 时序 / B4-2 关联 / B4-3 风险分类；器件题带数据表记 B1+B4 混合），再按五阶段门禁推进；参数来源分级、降级声明、多目标口径、时间切分与防泄漏按题型加严。"
-version: 1.2.0
+version: 1.3.0
 updated: 2026-11
 tags: [APMCM, 亚太杯, B题, 工程优化, 多物理场, 膜系TMM, 热网络, 气动, 时间序列, 预测, 英文论文]
 ---
@@ -97,7 +97,7 @@ Phase 0 框架 → Phase 1 推导 → Phase 2 编码 → Phase 2.5 独立验算 
 | 1 | 每题 `求解/模型推导/问题X_数学推导.md`：量纲、假设 [强]/[弱]、方法理由与备选 | 每题一份 |
 | 2 | `求解/问题X/问题X_求解.py` + `结果/*.csv` + `图片/*.png` | `py_compile` 通过 → **实际运行** → 产物非空 |
 | 2.5 | 独立验算（信息隔离，另起一路复算） | 分歧 <10% PASS；10–30% 证据仲裁；>30% 回退 Phase 2 |
-| 3 | `论文/论文.tex` → `论文/论文.pdf` | `xelatex` 连跑 2 遍；`论文.log` 中 `^!` 错误行 = 0 |
+| 3 | `论文/论文.tex` → `论文/论文.pdf` | `xelatex` 连跑 2 遍；`论文.log` 中 `^!` 错误行 = 0；**`consistency` 六判据无冲突**（见 §5.3） |
 | 4 | `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md` | 单席加权 ≥85 为一等奖档；任一席 <70 不通过；席间同维差 >20 重评 |
 
 阈值唯一来源：`$SKILL_ROOT/values/thresholds.json`（本表与之冲突时以文件为准）。
@@ -185,9 +185,24 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 | `gci.py` | 三套网格 Richardson 外推 + GCI | `python gci.py --fine 0.281 --medium 0.283 --coarse 0.291 --ratio 2` |
 | `thermal_network.py` | 1D 稳态热阻网络（节点+热阻+热源） | `python thermal_network.py --nodes nodes.csv --links links.csv --out-dir 结果` |
 | `pareto_tools.py` | 非支配筛选/超体积/加权排序/支配检查 | `python pareto_tools.py --csv Pareto.csv --objectives cost:min,eff:max --weights 0.4,0.6` |
-| `verify_b.py` | 11 项确定性门禁 | `python verify_b.py --root . --phase paper` |
+| `consistency.py` | 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim） | 由 `verify_b.py --phase paper` 自动调用 |
+| `freeze_stamp.py` | 生成 `% frozen-source: <path> sha256:<hex>` 溯源戳 | `python freeze_stamp.py 求解/问题1/结果/表5.csv` |
+| `verify_b.py` | 12 项确定性门禁 | `python verify_b.py --root . --phase paper` |
 
 **用脚本的规矩**：脚本结果必须进 `结果/` 与 `冻结数字.json`；论文写清版本与参数（层数、折射率来源、r 值、节点划分）；脚本只是计算器，物理假设仍要在推导章交代。
+
+### 5.3 consistency 六判据（论文写完必过）
+
+`consistency` 防的是"单个数字都对、两处不是同一个数"：
+
+1. **绝对化措辞**：`full/fully/complete/100%/全部/完全/彻底` 与 0–95% 的百分数同句即 FAIL（把 50.07% 说成 full electrification 就命中）；`fully developed` / `full load` / `full-scale` / `完全混合` / `完全湍流` / `充分发展` 等工程术语，以及"不完全/未完全"不计。
+2. **区间算术**：`from A to B (C, P%)` 与中文"从 A 降至 B（C，P%）"必须满足 $C\approx A-B$、$P\approx C/A\times100\%$；容差 0.5%，绝对下限 0.001（工程量常是 0.x）。
+3. **生成物溯源**：`% frozen-source: <path> sha256:<64hex>` 的哈希必须与源文件当前内容一致；源文件改了、段没重新生成就 FAIL。
+4. **数字表格**：`table` / `table*` / `longtable` 含 ≥12 个数，必须写溯源戳或显式 `% frozen-source: manual`。
+5. **手抄引文**：`quote` 块含 ≥3 个带千分位/小数的数却没溯源声明 → FAIL；能整段引入的优先 `\lstinputlisting`。
+6. **claim 映射表**：`求解/claim映射表.csv`（或 `数字核对.csv` / `表18_信函数字核对.csv`）的"文中数字"必须与冻结键一致。
+
+生成戳：`python "$SKILL_ROOT/scripts/freeze_stamp.py" 求解/问题1/结果/表5.csv`，把输出粘在 `\begin{table}` / `\begin{quote}` 上一行。
 
 ## 6. 关键约束
 
@@ -195,7 +210,8 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 - **单位**：正文、图轴、表头一律带单位；无量纲量标 `[-]`；温度全文统一 K 或 °C。
 - **图表**：matplotlib 优先（禁 seaborn / jet / rainbow）；DPI ≥300；**图内禁 `set_title()`**（标题交给 `\caption`）；场分布图给 colorbar 与量程；时序图标注训练/验证/测试分段。
 - **页数与图表配额**（英文赛正文 ≤25 页）：图 ≤12 张、表 ≤10 张；超了就删诊断图、把原始数据表挪附录；每张图必须有一句正文解读。
-- **数字一致**：摘要/正文/结论/表格关键数字必须与 `求解/冻结数字.json` 完全一致。
+- **数字一致**：摘要/正文/结论/表格关键数字必须与 `求解/冻结数字.json` 完全一致；跨位置再由 `consistency` 六判据兜底（绝对化措辞、区间算术、`frozen-source` 哈希、大表/引文溯源、claim 表）。
+- **溯源**：凡由脚本/CSV 生成的表与引文，必须带 `% frozen-source: <path> sha256:<hex>`（用 `freeze_stamp.py` 生成）；手填表写 `% frozen-source: manual`。
 - **学术诚信**：不得编造文献、物性、仿真/实验结果；没跑过的不写；LLM 产出的代码必须本地跑通；引用软件写版本与求解器设置。
 - **英文论文**：术语统一（如统一 `heat transfer coefficient`、`forecast` 而非 `prediction` 混用）；时态统一（方法现在时，实验过去时）。
 
@@ -210,6 +226,8 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 - [ ] `求解/问题X/问题X_求解.py`（可运行）；B4 可复制 `templates/求解/问题X_时序求解.py` 改名后只改 DATA_PATH/TIME_COL/TARGET_COL
 - [ ] `结果/*.csv`（含方案/模型对比表）、`图片/*.png`（DPI≥300）
 - [ ] `求解/冻结数字.json`（论文数字唯一来源）、`求解/进度.md`
+- [ ] `求解/claim映射表.csv`（"文中数字→冻结键"）；大表（≥12 数）与引文（≥3 数）已加 `frozen-source` 戳或 `manual`
+- [ ] `python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase paper` 12 项全过（`consistency` 无 FAIL）
 - [ ] `论文/论文.tex`、`论文/论文.pdf`、`论文/论文.log`（0 处 `!` 错误）
 - [ ] `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md`
 - [ ] 交付摘要：题型、各问核心数值、比选/对比结论、编译状态、审稿结论

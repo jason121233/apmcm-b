@@ -1,6 +1,6 @@
 {
   "$comment": "apmcm-b 阈值唯一来源。SKILL.md / 模型库 / scripts 只引用此处，冲突以此为准。",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "compile": {
     "runs": 2,
     "maxErrorLines": 0,
@@ -41,6 +41,15 @@
     "minNaiveImprovement": 0.0,
     "requireInterval": true,
     "note": "B4：数据核检六项齐全；EDA 图 >= 3；回测折数 >= 3 且必须按时间切分；模型 >= 3（含基线）；主指标须优于 naive（minNaiveImprovement=0 即至少不劣于）；须给预测区间或覆盖率"
+  },
+  "consistency": {
+    "absoluteMaxPercent": 95,
+    "arithmeticTolerancePct": 0.5,
+    "arithmeticAbsFloor": 0.001,
+    "quoteNumberThreshold": 3,
+    "tableStampMinNumbers": 12,
+    "claimFiles": ["claim映射表.csv", "数字核对.csv", "表18_信函数字核对.csv", "letter_claims.csv", "claims.csv", "信中数字核对.csv"],
+    "note": "绝对化措辞不得与 <95% 的数值同句；from A to B (C, P%) 须满足 C≈A−B、P≈C/A；frozen-source 的 sha256 必须与源文件一致；≥3 个数的引文须声明溯源或改用 \\lstinputlisting；≥12 个数的表格须声明 frozen-source（可带 sha256）或 manual；claim 表的文中数字须等于冻结键"
   },
   "verification": {
     "gridIndependenceMaxRelChange": 0.02,

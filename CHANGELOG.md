@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 1.3.0 — 2026-11-24
+
+同步 C 题 `verify_all` 的第八项 `consistency` 到 B 题（`verify_b.py` 检查项 11 → 12）。防的是"单个数字都对、两处不是同一个数"。
+
+- **新增 `scripts/consistency.py`（六判据）**：①`full/fully/complete/100%/全部/完全/彻底` 与 0–95% 的百分数同句即 FAIL，`fully developed` / `完全混合` / `完全湍流` / `充分发展` 等工程术语豁免；②`from A to B (C, P%)` 与中文"从 A 降至 B（C，P%）"须满足 $C\approx A-B$、$P\approx C/A$，容差 0.5%、绝对下限 0.001（适配 0.x 工程量）；③`% frozen-source: <path> sha256:<hex>` 哈希须与源文件当前内容一致；④含 ≥12 个数的 `table/table*/longtable` 须有溯源戳或 `manual`；⑤含 ≥3 个数的 `quote` 块须有溯源声明；⑥`claim映射表.csv` 的"文中数字"须等于冻结键。
+- **新增 `scripts/freeze_stamp.py`**：生成 `% frozen-source: <path> sha256:<hex>`，供大表与引文粘贴。
+- **B 题适配**：冻结数字同时支持 B 原生扁平 `{"cd_opt":0.281}` 与嵌套 `{value,unit}`；claim 默认文件名扩为 `claim映射表.csv`、`数字核对.csv`、`表18_信函数字核对.csv`、`letter_claims.csv`、`claims.csv`、`信中数字核对.csv`；带"示例/sample"的模板行跳过校验，避免替换冻结数字后被样板卡住。
+- **门禁接线**：`verify_b.py` 在 `latex` 与 `review` 之间插入 `consistency`（paper 阶段），缺脚本/无论文/崩溃分别给 WARN/FAIL；`values/thresholds.json` 新增 `consistency` 节（`absoluteMaxPercent=95`、`arithmeticTolerancePct=0.5`、`arithmeticAbsFloor=0.001`、`quoteNumberThreshold=3`、`tableStampMinNumbers=12`、`claimFiles`）。
+- **模板**：新增 `templates/求解/claim映射表.csv`（`0.281→cd_opt` 等 3 行示例）。
+- **测试**：新增 `scripts/tests/test_consistency.py` 25 项，覆盖绝对化措辞/术语豁免（含 full load）/中文区间/数学模式区间/端点未同步/哈希失配/大表无戳/manual 放行/手抄引文/扁平与嵌套冻结键/示例行跳过。
+- **文档**：SKILL.md 增 §5.3 六判据与 `freeze_stamp.py` 用法、§6 溯源约束、§7 交付项；README 增 consistency 行与溯源示例；B14 检查清单补 `frozen-source` 与 claim 表。
+
 ## 1.2.0 — 2026-11-24
 
 按真题分布改成"工程主轨 + 数据副轨"，并补齐工程计算工具与论文页数约束。
