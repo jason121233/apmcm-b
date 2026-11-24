@@ -1,0 +1,135 @@
+% ============================================================
+% APMCM 中文赛项论文模板（apmcm-b skill v1.0）
+% 编译：xelatex 论文.tex（连跑两遍）
+% 需本机安装 ctex 宏包与中文字体（默认调用 fandol / 宋体）
+% 占位符 \ph{...} 必须全部替换；verify_b.py 会检测残留
+% ============================================================
+\documentclass[11pt,a4paper,UTF8]{ctexart}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow,array}
+\usepackage{caption,subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,
+        numbers=left,numberstyle=\tiny,showstringspaces=false}
+
+\newcommand{\ph}[1]{\textcolor{red}{[#1]}}
+
+\title{\ph{论文标题：面向 B 题的模型、优化与工程可行性}}
+\author{参赛队号 \ph{Bapmcm2600001}}
+\date{\ph{2026 年 11 月}}
+
+\begin{document}
+\maketitle
+
+\section*{摘要}
+\ph{一句话点题（什么器物、什么物理场、优化什么）。}针对问题一，建立 \ph{模型名}
+（\ph{无量纲数/核心假设}），得到 \ph{关键数值 + 单位}，比原始设计改进
+\ph{17.8\%}；针对问题二，采用 \ph{方法}，得到 \ph{关键数值 + 单位}；针对问题三，
+以 \ph{目标1} 与 \ph{目标2} 为目标建立优化模型，Pareto 前沿共 \ph{6} 个方案，
+推荐方案 \ph{性能指标 = 0.281}（\ph{单位}）。验证包括能量守恒（残差 \ph{1.0\%}）、
+网格无关性（$\mathrm{GCI}=\ph{1.6\%}$）与文献对照（偏差 \ph{8\%}）；灵敏度分析表明
+\ph{关键参数} $\pm20\%$ 时结论排序不变。方案成本增加 \ph{18.4\%}，满足
+\ph{体积/功率/噪声} 三项硬约束。
+\textbf{关键词：}\ph{关键词1；关键词2；关键词3}
+
+\newpage
+
+\section{问题重述}
+\subsection{问题背景}
+\ph{两段背景：该器物的工程场景、为什么这个性能指标重要，引用 2--4 篇文献。}
+\subsection{问题提出}
+\ph{用自己的话重述各小问；明确每问要交的产物（场分布 / 最优参数 / 方案比选）。}
+
+\section{模型假设与符号说明}
+\subsection{模型假设}
+\begin{enumerate}[leftmargin=1.6em]
+  \item \ph{假设一 + 一句合理性说明。}
+  \item \ph{假设二……}
+  \item \ph{假设三……}
+\end{enumerate}
+
+\subsection{符号说明}
+\begin{table}[htbp]
+\centering
+\caption{符号说明表}
+\begin{tabular}{cll}
+\toprule
+符号 & 含义 & 单位/量纲 \\
+\midrule
+\ph{$U$} & \ph{特征速度} & \ph{m\,s$^{-1}$} \\
+\ph{$\rho$} & \ph{空气密度} & \ph{kg\,m$^{-3}$} \\
+\ph{$h$} & \ph{表面换热系数} & \ph{W\,m$^{-2}$K$^{-1}$} \\
+\ph{$C_D$} & \ph{阻力系数} & \ph{[-]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{模型建立}
+\subsection{几何与参数化}
+\ph{变量表（符号/上下界/单位/依据）+ 约束表（硬/软、阈值、处理方式）。}
+
+\subsection{物理模型}
+\ph{控制方程 + 边界条件 + 无量纲数；逐项写物理意义。}
+\begin{equation}
+  \rho c_p\left(\frac{\partial T}{\partial t}+\mathbf{u}\cdot\nabla T\right)
+  = \nabla\cdot(k\nabla T) + S_h
+\end{equation}
+
+\subsection{优化模型}
+\ph{目标（含方向与单位）、约束、算法与参数设置（种群/代数/初值组数）。}
+\begin{equation}
+  \min_{\mathbf{x}}\ \mathbf{f}(\mathbf{x})=
+  \bigl(f_1(\mathbf{x}),f_2(\mathbf{x})\bigr)^{\!\top}
+  \quad \text{s.t.}\ \ \mathbf{g}(\mathbf{x})\le \mathbf{0},\ \ \mathbf{x}\in[\mathbf{x}_{L},\mathbf{x}_{U}]
+\end{equation}
+
+\section{结果与分析}
+\ph{每问至少一表或一图，图后至少两句解读；数值带单位、有效位数统一；场图给色标与量程。}
+
+\section{方案比选与工程可行性}
+\ph{成本-性能曲线、方案比选表（baseline/文献/本方案）、硬约束核对、落地风险三条。}
+\begin{table}[htbp]
+\centering
+\caption{方案比选（同口径重算）}
+\begin{tabular}{lcccc}
+\toprule
+方案 & 目标1 & 目标2 & 成本（元） & 约束违背率 \\
+\midrule
+原始设计 & \ph{0.342} & \ph{0.95} & \ph{1200} & 0 \\
+本方案   & \ph{0.281} & \ph{0.98} & \ph{1416} & 0.2\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{模型检验与敏感性分析}
+\subsection{守恒与网格无关性}
+\ph{能量/质量残差表；三档网格与 $\mathrm{GCI}$。}
+\subsection{文献对照}
+\ph{同工况公开数据对比，偏差百分比与原因。}
+\subsection{敏感性}
+\ph{OAT 龙卷风图 + Sobol 指数 + 工况矩阵；给翻转阈值。}
+
+\section{模型评价与推广}
+\ph{优点两条、局限两条（含降级模型的适用边界）、推广一句。}
+
+\section{结论}
+\ph{三句话：建了什么模型、关键数值是多少、能支持什么工程决策。}
+
+\begin{thebibliography}{99}
+\bibitem{ref1} \ph{作者. 题名[J]. 期刊, 年, 卷(期): 页码.}
+\bibitem{ref2} \ph{作者. 书名[M]. 出版地: 出版社, 年.}
+\end{thebibliography}
+
+\appendix
+\section{附录：代码}
+\ph{附完整可运行源码，优先用 \texttt{lstinputlisting} 引入 .py 文件。}
+
+\end{document}

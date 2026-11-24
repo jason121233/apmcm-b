@@ -1,0 +1,10 @@
+{
+  "$comment": "论文引用数字的唯一来源：key -> {value, unit, where}。摘要/正文/表格的数字必须与此完全一致；模板里的示例值是假的，交付前必须替换。",
+  "cd_opt":          {"value": 0.281, "unit": "-",        "where": "表 3 优化方案行"},
+  "cd_cut_pct":      {"value": 17.8,  "unit": "%",        "where": "摘要 / §4.2"},
+  "kt_opt":          {"value": 0.042, "unit": "-",        "where": "表 4 不均匀系数"},
+  "pnet":            {"value": 79.5,  "unit": "W/m^2",    "where": "表 5 净冷却功率"},
+  "area_ok_pct":     {"value": 86.2,  "unit": "%",        "where": "§4.3 达标面积占比"},
+  "gci":             {"value": 1.6,   "unit": "%",        "where": "§6.2 网格无关性"},
+  "cost_delta_pct":  {"value": 18.4,  "unit": "%",        "where": "§5.1 成本-性能"}
+}

@@ -1,0 +1,167 @@
+% ============================================================
+% APMCM B 题英文论文模板（apmcm-b skill v1.0）
+% 编译：xelatex 论文.tex  （连跑两遍，第二遍补齐交叉引用）
+% 规则：Summary 必须在第一页；不设目录；图题在下、表题在上
+% 占位符 \ph{...} 必须全部替换，否则 verify_b.py 会判 FAIL
+% ============================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow,array}
+\usepackage{caption,subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,
+        numbers=left,numberstyle=\tiny,showstringspaces=false}
+
+\newcommand{\ph}[1]{\textcolor{red}{[#1]}}
+
+\title{\ph{Title: Device Modelling, Shape Optimization and Engineering Feasibility for APMCM Problem B}}
+\author{Team No. \ph{Bapmcm2600001}}
+\date{\ph{November 2026}}
+
+\begin{document}
+\maketitle
+
+% ---------------- Summary（第一页，必须） -------------
+\section*{Summary}
+\ph{One sentence naming the device, the governing physics and the design objective.}
+We develop \ph{model name} for Problems 1--4. For Problem 1, \ph{method + why}.
+For Problem 2, \ph{method + why}. For Problem 3, we solve a \ph{two-objective}
+design problem with \ph{algorithm}, and report a Pareto front of \ph{6} candidates.
+
+Key results: the optimized design reaches \ph{$C_D=0.281$} ($A_{ref}=\ph{10.2}\,\mathrm{m^2}$),
+which is \ph{17.8}\,\% lower than the baseline; the field uniformity coefficient drops to
+\ph{0.042}; \ph{86.2}\,\% of the canopy area satisfies both temperature and velocity limits.
+Validation includes energy conservation (residual \ph{1.0}\,\%), grid independence
+($\mathrm{GCI}=\ph{1.6}\,\%$) and a \ph{8}\,\% deviation from published data. Sensitivity
+analysis shows that a $\pm$20\,\% perturbation of \ph{key parameter} changes the objective by
+\ph{7.3}\,\% without reversing the ranking.
+
+\textbf{Keywords:} \ph{keyword1, keyword2, keyword3, keyword4}
+
+\newpage
+
+% ---------------- 1 Introduction -------------
+\section{Introduction}
+\subsection{Background}
+\ph{Two paragraphs: engineering context and why the performance metric matters. Cite 2--4 works.}
+
+\subsection{Problem Restatement}
+\ph{Restate each task in your own words, one or two sentences each, and name the deliverable.}
+
+\subsection{Our Work}
+\begin{itemize}[leftmargin=1.4em]
+  \item \ph{We formulate ... as ...}
+  \item \ph{We optimize ... with ... under ... constraints}
+  \item \ph{We validate ... with conservation, GCI and published data}
+\end{itemize}
+
+% ---------------- 2 Assumptions and Notation -------------
+\section{Assumptions and Notation}
+\subsection{Assumptions}
+\begin{enumerate}[leftmargin=1.6em]
+  \item \ph{Assumption 1, followed by one sentence justifying it.}
+  \item \ph{Assumption 2 ...}
+  \item \ph{Assumption 3 ...}
+  \item \ph{Assumption 4 ...}
+\end{enumerate}
+
+\subsection{Notation}
+\begin{table}[htbp]
+\centering
+\caption{List of symbols.}
+\begin{tabular}{cll}
+\toprule
+Symbol & Meaning & Unit / Dimension \\
+\midrule
+\ph{$U$} & \ph{characteristic velocity} & \ph{m\,s$^{-1}$} \\
+\ph{$\rho$} & \ph{air density} & \ph{kg\,m$^{-3}$} \\
+\ph{$h$} & \ph{heat transfer coefficient} & \ph{W\,m$^{-2}$K$^{-1}$} \\
+\ph{$C_D$} & \ph{drag coefficient} & \ph{[-]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------- 3 Model -------------
+\section{Model Development}
+\subsection{Geometry and Parameterization}
+\ph{Design-variable table (symbol, bounds, unit, source) and constraint table.}
+
+\subsection{Governing Physics}
+\ph{Governing equations, boundary conditions, and at least two dimensionless groups.}
+\begin{equation}
+  \rho c_p\left(\frac{\partial T}{\partial t}+\mathbf{u}\cdot\nabla T\right)
+  = \nabla\cdot(k\nabla T) + S_h,
+  \qquad Re=\frac{UL}{\nu},\quad Ra=\frac{g\beta\Delta T L^3}{\nu\alpha}
+\end{equation}
+
+\subsection{Optimization Formulation}
+\ph{Objectives with directions and units, constraints, algorithm settings, number of starts.}
+\begin{equation}
+  \min_{\mathbf{x}}\ \mathbf{f}(\mathbf{x})
+  \quad \text{s.t.}\ \ \mathbf{g}(\mathbf{x})\le\mathbf{0},\ \ \mathbf{x}\in[\mathbf{x}_{L},\mathbf{x}_{U}]
+\end{equation}
+
+% ---------------- 4 Results -------------
+\section{Results}
+\ph{For each problem: one table or figure, followed by at least two interpretive sentences.
+Report numbers with units and consistent significant digits; field plots carry a colorbar.}
+
+\begin{table}[htbp]
+\centering
+\caption{Performance comparison (same reference area and fluid properties).}
+\begin{tabular}{lccc}
+\toprule
+Design & $C_D$ & $\Delta P$ (Pa) & $L_p$ (dB(A)) \\
+\midrule
+Baseline   & \ph{0.342} & \ph{--} & \ph{--} \\
+Optimized  & \ph{0.281} & \ph{--} & \ph{--} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------- 5 Feasibility -------------
+\section{Design Comparison and Engineering Feasibility}
+\ph{Cost-performance curve, comparison table (baseline / published / ours), hard-constraint
+check, and three concrete deployment risks with mitigation.}
+
+% ---------------- 6 Validation -------------
+\section{Validation and Sensitivity Analysis}
+\subsection{Conservation and Grid Independence}
+\ph{Energy and mass residual table; three meshes with observed order and GCI.}
+\subsection{Comparison with Published Data}
+\ph{Same-operating-point comparison; report deviation and explain it.}
+\subsection{Sensitivity}
+\ph{OAT tornado chart, Sobol indices, operating-condition matrix, and the flip threshold.}
+
+% ---------------- 7 Discussion -------------
+\section{Discussion}
+\subsection{Strengths}
+\ph{Two concrete strengths, each tied to evidence.}
+\subsection{Limitations}
+\ph{Two honest limitations, including the validity bound of the reduced-order model.}
+
+% ---------------- 8 Conclusion -------------
+\section{Conclusion}
+\ph{Three sentences: what was modeled, the key numbers, and which design decision it supports.}
+
+% ---------------- References -------------
+\begin{thebibliography}{99}
+\bibitem{ref1} \ph{Author, A. Title. \emph{Journal}, Year, Vol, Pages.}
+\bibitem{ref2} \ph{Author, B. \emph{Book Title}. Publisher, Year.}
+\end{thebibliography}
+
+% ---------------- Appendix -------------
+\appendix
+\section{Code}
+\ph{Attach the full runnable code. Prefer \texttt{lstinputlisting} over screenshots.}
+% \lstinputlisting[language=Python]{../求解/问题1/问题1_求解.py}
+
+\end{document}
