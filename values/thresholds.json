@@ -1,6 +1,6 @@
 {
   "$comment": "apmcm-b 阈值唯一来源。SKILL.md / 模型库 / scripts 只引用此处，冲突以此为准。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compile": {
     "runs": 2,
     "maxErrorLines": 0,
@@ -30,6 +30,16 @@
     "minParetoPoints": 5,
     "degradationFields": ["是否使用仿真", "替代模型", "误差范围", "适用边界"],
     "note": "守恒/质量残差 <= 2%；优化类初值 >= 3 组、算法 >= 2 种；Pareto 前沿 >= 5 点；降级声明四字段齐全"
+  },
+  "data": {
+    "minBacktestFolds": 3,
+    "requiredChecklistItems": ["样本期", "时间粒度", "缺失率", "异常处理", "泄漏检查", "单位口径"],
+    "minModels": 3,
+    "minEdaFigures": 3,
+    "maxTrainMissingShare": 0.3,
+    "minNaiveImprovement": 0.0,
+    "requireInterval": true,
+    "note": "B4：数据核检六项齐全；EDA 图 >= 3；回测折数 >= 3 且必须按时间切分；模型 >= 3（含基线）；主指标须优于 naive（minNaiveImprovement=0 即至少不劣于）；须给预测区间或覆盖率"
   },
   "verification": {
     "gridIndependenceMaxRelChange": 0.02,

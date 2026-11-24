@@ -24,7 +24,7 @@ from pathlib import Path
 
 PHASES = {"frame": 1, "solve": 2, "paper": 3, "review": 4}
 ALL_CHECKS = ["artifacts", "placeholders", "numbers", "figures", "latex",
-              "units", "params", "engineering", "perf", "review"]
+              "units", "params", "engineering", "perf", "data", "review"]
 
 TEXT_SUFFIX = {".md", ".tex", ".csv", ".json", ".py", ".txt"}
 SKIP_DIRS = {".git", "__pycache__", "templates", "模型库", "scripts", "values", "node_modules"}
@@ -53,6 +53,12 @@ DEFAULT_CFG = {
         "degradationFields": ["是否使用仿真", "替代模型", "误差范围", "适用边界"],
     },
     "units": {"minSymbolRows": 8},
+    "data": {
+        "minBacktestFolds": 3,
+        "requiredChecklistItems": ["样本期", "时间粒度", "缺失率", "异常处理", "泄漏检查", "单位口径"],
+        "minModels": 3,
+        "minEdaFigures": 3,
+    },
     "figures": {"minDpi": 300, "minWidthPx": 900},
     "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3},
 }
@@ -147,7 +153,10 @@ def check_artifacts(root: Path, phase: str, allow_missing: list[str], rep: Repor
     if PHASES[phase] >= PHASES["solve"]:
         need_any(["求解/模型推导/问题*_数学推导.md"], "per-problem derivation")
         need_any(["求解/符号与单位表.md"], "symbol & unit table")
-        need_any(["求解/参数来源表.csv"], "parameter source table")
+        if detect_type(root).startswith("B4"):
+            need_any(["求解/数据核检.md"], "data checklist")
+        else:
+            need_any(["求解/参数来源表.csv"], "parameter source table")
         need_any(["求解/冻结数字.json"], "frozen numbers")
         need_any(["求解/问题*/问题*_求解.py", "求解/问题*/*_求解.py"], "solver script")
         need_any(["求解/问题*/结果/*.csv", "求解/问题*/结果/**/*.csv", "求解/结果/*.csv"], "result CSV")
@@ -348,11 +357,14 @@ def detect_type(root: Path) -> str:
     path = root / "求解" / "模型推导" / "框架设计.md"
     if not path.is_file():
         return ""
-    m = re.search(r"题型\s*[:：]\s*(B[1-4])", read_text(path))
+    m = re.search(r"题型\s*[:：]\s*(B[1-4](?:-[1-3])?)", read_text(path))
     return m.group(1) if m else ""
 
 
 def check_params(root: Path, rep: Report, cfg: dict) -> None:
+    if detect_type(root).startswith("B4"):
+        rep.add("params", "SKIP", "B4 数据题无参数来源表口径，改用数据核检（data 检查项）")
+        return
     path = root / "求解" / "参数来源表.csv"
     if not path.is_file():
         rep.add("params", "FAIL", "求解/参数来源表.csv missing")
@@ -422,8 +434,8 @@ def read_residuals(path: Path) -> list[float]:
 def check_engineering(root: Path, rep: Report, cfg: dict) -> None:
     eng = cfg["engineering"]
     kind = detect_type(root)
-    is_phys = kind in ("B1", "B2", "B3")
-    is_layout = kind == "B3"
+    is_phys = kind[:2] in ("B1", "B2", "B3")
+    is_layout = kind[:2] == "B3"
 
     # 1) 降级声明
     if is_phys:
@@ -437,7 +449,7 @@ def check_engineering(root: Path, rep: Report, cfg: dict) -> None:
                 rep.add("engineering", "FAIL", "降级声明缺字段: " + ", ".join(missing), rel(path, root))
             else:
                 rep.add("engineering", "PASS", "降级声明四字段齐全", rel(path, root))
-    elif kind == "B4":
+    elif kind.startswith("B4"):
         rep.add("engineering", "SKIP", "B4 数据决策题不要求降级声明")
     else:
         rep.add("engineering", "WARN", "题型未判定（框架设计.md 第一行写 `题型: B1`），跳过降级/优化检查")
@@ -463,23 +475,8 @@ def check_engineering(root: Path, rep: Report, cfg: dict) -> None:
                 else:
                     rep.add("engineering", "PASS",
                             f"守恒残差最大 {max(vals):.2f}% <= {limit_pct:.0f}%", rel(path, root))
-    elif kind == "B4":
-        cands = [p for p in project_files(root, "求解/验证/*.csv")
-                 if ("误差" in p.name or "区间" in p.name)]
-        if not cands:
-            rep.add("engineering", "FAIL", "B4 需要 求解/验证/误差与区间.csv（含误差或区间列）")
-        else:
-            ok = False
-            for p in cands:
-                text = read_text(p)
-                first = text.splitlines()[0] if text.strip() else ""
-                rows = len([ln for ln in text.splitlines()[1:] if ln.strip()])
-                if ("误差" in first or "区间" in first) and rows >= 3:
-                    ok = True
-                    rep.add("engineering", "PASS", f"误差与区间表: {rel(p, root)} ({rows} rows)")
-                    break
-            if not ok:
-                rep.add("engineering", "FAIL", "误差与区间表需含『误差/区间』列且 >=3 行")
+    elif kind.startswith("B4"):
+        rep.add("engineering", "SKIP", "B4 数据题的误差/区间由 data 检查项负责")
 
     # 3) 初值与算法 / Pareto
     if is_phys:
@@ -517,6 +514,107 @@ def check_engineering(root: Path, rep: Report, cfg: dict) -> None:
                 rep.add("engineering", "FAIL", f"Pareto 点 {rows} 个 < {need}", rel(pareto, root))
             else:
                 rep.add("engineering", "PASS", f"Pareto 点 {rows} 个", rel(pareto, root))
+
+
+def check_data(root: Path, rep: Report, cfg: dict) -> None:
+    """B4 数据题门禁：数据核检六项、回测折数、模型数与指标列、区间、EDA 图。"""
+    dcfg = cfg.get("data", {})
+    kind = detect_type(root)
+    if not kind.startswith("B4"):
+        rep.add("data", "SKIP", f"题型 {kind or '未判定'} 非 B4，跳过数据项")
+        return
+
+    # 1) 数据核检六项
+    path = root / "求解" / "数据核检.md"
+    if not path.is_file():
+        rep.add("data", "FAIL", "求解/数据核检.md missing（B4 必须做数据核检）")
+    else:
+        text = read_text(path)
+        need = dcfg.get("requiredChecklistItems", [])
+        missing = [k for k in need if k not in text]
+        if missing:
+            rep.add("data", "FAIL", "数据核检缺项: " + ", ".join(missing), rel(path, root))
+        else:
+            rep.add("data", "PASS", "数据核检六项齐全", rel(path, root))
+
+    # 2) 滚动回测
+    bt = root / "求解" / "验证" / "回测.csv"
+    if not bt.is_file():
+        rep.add("data", "FAIL", "求解/验证/回测.csv missing（需 ≥3 折且按时间切分）")
+    else:
+        rows = [r for r in read_csv_rows(bt) if any((v or "").strip() for v in r.values())]
+        if not rows:
+            rep.add("data", "FAIL", "回测.csv 为空或不可解析", rel(bt, root))
+        else:
+            header = header_keys(rows[0])
+            fcol = pick_col(header, "折")
+            folds = (len({(r.get(fcol) or "").strip() for r in rows
+                          if (r.get(fcol) or "").strip()}) if fcol else len(rows))
+            need = dcfg.get("minBacktestFolds", 3)
+            if folds < need:
+                rep.add("data", "FAIL", f"回测折数 {folds} < {need}", rel(bt, root))
+            else:
+                rep.add("data", "PASS", f"回测折数 {folds}", rel(bt, root))
+            body = read_text(bt)
+            if not re.search("时间|日期|滚动|训练|测试|train|test|window|rolling", body, re.I):
+                rep.add("data", "WARN", "回测表未见时间切分/滚动窗口标记，请确认不是随机划分",
+                        rel(bt, root))
+
+    # 3) 模型对比表
+    mc = root / "求解" / "验证" / "模型对比.csv"
+    if not mc.is_file():
+        rep.add("data", "FAIL", "求解/验证/模型对比.csv missing（需 ≥3 模型含基线）")
+    else:
+        rows = [r for r in read_csv_rows(mc) if any((v or "").strip() for v in r.values())]
+        if not rows:
+            rep.add("data", "FAIL", "模型对比.csv 为空或不可解析", rel(mc, root))
+        else:
+            header = header_keys(rows[0])
+            metric_cols = [h for h in header if re.search(
+                r"RMSE|MAE|MAPE|MASE|NSE|R2|R²|F1|Accuracy|AUC|Precision|Recall", h, re.I)]
+            if len(metric_cols) < 2:
+                rep.add("data", "FAIL",
+                        "模型对比.csv 至少需要 2 个指标列（RMSE/MAE/MASE/F1/AUC 等）",
+                        rel(mc, root))
+            else:
+                rep.add("data", "PASS", "指标列: " + ", ".join(metric_cols[:6]), rel(mc, root))
+            mcol = pick_col(header, "模型") or pick_col(header, "方法")
+            models = ({(r.get(mcol) or "").strip() for r in rows
+                       if (r.get(mcol) or "").strip()} if mcol else set())
+            need = dcfg.get("minModels", 3)
+            if models and len(models) < need:
+                rep.add("data", "FAIL", f"对比模型 {len(models)} 个 < {need}（须含基线）",
+                        rel(mc, root))
+            elif models:
+                rep.add("data", "PASS", f"对比模型 {len(models)} 个", rel(mc, root))
+            names = " ".join(models).lower()
+            if not re.search("基线|naive|benchmark|baseline|均值|季节", names):
+                rep.add("data", "WARN", "模型对比缺少基线行（naive/季节 naive/均值/多数类）",
+                        rel(mc, root))
+
+    # 4) 预测区间 / 覆盖率
+    cands = [p for p in project_files(root, "求解/验证/*.csv")
+             if ("误差" in p.name or "区间" in p.name)]
+    ok = False
+    for p in cands:
+        first = read_text(p).splitlines()[0] if read_text(p).strip() else ""
+        nrows = len([ln for ln in read_text(p).splitlines()[1:] if ln.strip()])
+        if re.search("区间|覆盖率|CI|置信", first, re.I) and nrows >= 3:
+            ok = True
+            rep.add("data", "PASS", f"区间/误差表: {rel(p, root)} ({nrows} rows)", rel(p, root))
+            break
+    if not ok:
+        rep.add("data", "FAIL",
+                "缺 求解/验证/误差与区间.csv（表头含『区间』或『覆盖率』且 ≥3 行）")
+
+    # 5) EDA 图
+    figs = {p for pat in ("求解/图片/*.png", "求解/**/图片/*.png")
+            for p in project_files(root, pat)}
+    need = dcfg.get("minEdaFigures", 3)
+    if len(figs) < need:
+        rep.add("data", "WARN", f"求解/图片 下只有 {len(figs)} 张 PNG，EDA 建议 ≥{need} 张")
+    else:
+        rep.add("data", "PASS", f"求解图片 {len(figs)} 张", )
 
 
 def check_perf(root: Path, rep: Report) -> None:
@@ -607,6 +705,7 @@ def main(argv: list[str] | None = None) -> int:
         ("units", "solve", lambda: check_units(root, rep, args.allow_missing, cfg)),
         ("params", "solve", lambda: check_params(root, rep, cfg)),
         ("engineering", "solve", lambda: check_engineering(root, rep, cfg)),
+        ("data", "solve", lambda: check_data(root, rep, cfg)),
         ("perf", "solve", lambda: check_perf(root, rep)),
         ("numbers", "paper", lambda: check_numbers(root, rep, args.allow_missing)),
         ("figures", "paper", lambda: check_figures(root, rep, args.allow_missing, cfg)),
