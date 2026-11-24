@@ -287,6 +287,72 @@ class ConsistencyTests(unittest.TestCase):
             )
             self.assertEqual(status(root)[0], "PASS")
 
+    def test_common_words_not_absolute(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_paper(
+                root,
+                "The entire domain is meshed and the paper gives a comprehensive review; "
+                "fully coupled solves converge with 5\\% error.\n",
+            )
+            self.assertEqual(status(root)[0], "PASS")
+
+    def test_abbreviation_does_not_split_sentence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_paper(root, "As shown in Fig. 3 the design is fully optimized at 50.07\\% load.\n")
+            state, detail = status(root)
+            self.assertEqual(state, "FAIL")
+            self.assertIn("绝对化", detail)
+
+    def test_negative_delta_interval_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_paper(
+                root,
+                "The drag changes from 0.342 to 0.281 ($-0.061$, $-17.8\\%$).\n",
+            )
+            self.assertEqual(status(root)[0], "PASS")
+
+    def test_stamp_inside_table_body_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_paper(
+                root,
+                "\\begin{table}[H]\n% frozen-source: manual（手填）\n\\begin{tabular}{cccccc}\n"
+                "2024 & 35.37 & 26.1 & 47.1 & 1,085.7 & 3,295.2 \\\\\n"
+                "2033 & 85.75 & 78.3 & 93.7 & 3,145.7 & 20,519.4 \\\\\n"
+                "\\end{tabular}\n\\end{table}\n",
+            )
+            self.assertEqual(status(root)[0], "PASS")
+
+    def test_stamp_path_outside_workspace_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root.parent / "apmcm_b_outside_probe.txt"
+            outside.write_text("x", encoding="utf-8")
+            digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+            try:
+                write_paper(root, f"% frozen-source: ../../apmcm_b_outside_probe.txt sha256:{digest}\n正文\n")
+                state, detail = status(root)
+                self.assertEqual(state, "FAIL")
+                self.assertIn("越出工作区", detail)
+            finally:
+                outside.unlink(missing_ok=True)
+
+    def test_stamp_path_with_spaces(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "table 5.csv"
+            data.write_text("a,b\n1,2\n", encoding="utf-8")
+            digest = hashlib.sha256(data.read_bytes()).hexdigest()
+            write_paper(root, f"% frozen-source: table 5.csv sha256:{digest}\n正文\n")
+            self.assertEqual(status(root)[0], "PASS")
+            data.write_text("a,b\n1,3\n", encoding="utf-8")
+            state, detail = status(root)
+            self.assertEqual(state, "FAIL")
+            self.assertIn("sha256 不匹配", detail)
+
 
 if __name__ == "__main__":
     unittest.main()

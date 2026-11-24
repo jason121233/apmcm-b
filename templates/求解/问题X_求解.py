@@ -10,24 +10,28 @@ from __future__ import annotations
 
 import csv
 import json
+import sys
 from pathlib import Path
 
-import numpy as np
-import matplotlib
+try:
+    import numpy as np
+    import matplotlib
+except ImportError as exc:  # 环境没装时给一句可执行的提示，而不是裸 traceback
+    sys.exit(f"缺依赖 {exc.name}：pip install numpy matplotlib（或改用纯标准库写法）")
 
 matplotlib.use("Agg")           # 无界面环境必须；否则 savefig 可能卡住
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt  # noqa: E402
 
 SEED = 42
 rng = np.random.default_rng(SEED)
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent            # 求解/问题X/
 RESULT_DIR = HERE / "结果"
 FIG_DIR = HERE / "图片"
 
 
 def load_params(path: Path | None = None) -> dict:
     """从 求解/参数来源表.csv 读参数（推荐），返回 {符号: 数值}。"""
-    path = path or (HERE.parent.parent / "参数来源表.csv")
+    path = path or (HERE.parent / "参数来源表.csv")   # HERE.parent = 求解/
     out: dict[str, float] = {}
     if not path.is_file():
         return out

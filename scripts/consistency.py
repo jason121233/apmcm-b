@@ -15,9 +15,9 @@
    ``frozen-source`` 声明 → FAIL（提醒改用 ``\\lstinputlisting`` 或补戳）；
 6. **claim 映射表**：``claim映射表.csv`` / ``数字核对.csv`` /
    ``表18_信函数字核对.csv`` 等的"文中数字"必须与冻结键一致；``0.28``
-   对 ``cd_opt=0.281`` 会直接报不符。
+   对 ``cd_opt=0.281`` 会直接报不符。"文中数字"一格只填一个数。
 
-只读论文.tex（含分章 \\input 文件），不改任何文件。
+只读论文.tex（含分章 \\input 文件），不改任何文件；溯源戳只允许指向工作区内文件。
 """
 
 from __future__ import annotations
@@ -30,22 +30,26 @@ from pathlib import Path
 from typing import Any
 
 # ── 判据 1：绝对化措辞 ────────────────────────────────────────────────
+# 只收用户口径里的词：full/fully/complete/100%/全部/完全/彻底。
+# entire/全面 这类常用词不收，避免 "entire domain … 5%" 误杀。
 _ABSOLUTE = re.compile(
-    r"(?<![A-Za-z])(?:full|fully|complete|completely|entire|entirely)(?![A-Za-z])"
-    r"|100\s*\\?%"
-    r"|(?<!不)(?<!未)全部|(?<!不)(?<!未)完全|(?<!不)(?<!未)彻底|全面",
+    r"(?<![A-Za-z])(?:full|fully|complete|completely)(?![A-Za-z])"
+    r"|100\s*(?:\\?%|\\percent\b)"
+    r"|(?<!不)(?<!未)全部|(?<!不)(?<!未)完全|(?<!不)(?<!未)彻底",
     re.IGNORECASE,
 )
+# 工程术语/固定搭配里的 full / completely 不是"100% 的断言"
 _ABSOLUTE_TECH = re.compile(
-    r"fully\s+developed|fully\s+turbulent|completely\s+mixed|complete\s+combustion"
-    r"|full[-\s]load|full[-\s]scale|full[-\s]speed|full[-\s]power|full[-\s]capacity"
-    r"|完全混合|完全湍流|充分发展|完全燃烧",
+    r"fully\s+(?:developed|turbulent|mixed|coupled|implicit|explicit|compressible|incompressible)"
+    r"|completely\s+mixed|complete\s+(?:combustion|mixing| dissolution)"
+    r"|full[-\s](?:load|scale|speed|power|capacity|width|factorial|range|order|rank|film|well)"
+    r"|完全混合|完全湍流|充分发展|完全燃烧|完全气体",
     re.IGNORECASE,
 )
-_PERCENT = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*\\?%")
+_PERCENT = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*(?:\\?%|\\percent\b)")
 
 # ── 判据 2：区间算术 ──────────────────────────────────────────────────
-_NUM = r"[0-9][0-9,]*(?:\.[0-9]+)?"
+_NUM = r"[+\-−]?[0-9][0-9,]*(?:\.[0-9]+)?"
 _FROM_TO_EN = re.compile(
     rf"from\s+({_NUM})\s+(?:down\s+)?to\s+({_NUM})\s*[^\n(]{{0,40}}\(\s*({_NUM})\s*[^\n,)]{{0,25}},\s*({_NUM})\s*\\?%",
     re.IGNORECASE,
@@ -55,7 +59,8 @@ _FROM_TO_CN = re.compile(
 )
 
 # ── 判据 3/4/5：溯源与表格/引文 ──────────────────────────────────────
-_SOURCE_STAMP = re.compile(r"%\s*frozen-source:\s*(\S+)\s+sha256:([0-9a-fA-F]{64})")
+# 路径允许含空格：吃到 " sha256:" 为止
+_SOURCE_STAMP = re.compile(r"%\s*frozen-source:\s*(.+?)\s+sha256:([0-9a-fA-F]{64})")
 _MANUAL_STAMP = re.compile(r"%\s*frozen-source:\s*manual\b", re.IGNORECASE)
 _RICH_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+|\d+\.\d+")
 _CODE_BLOCK = re.compile(
@@ -130,7 +135,8 @@ def _line_of(text: str, offset: int) -> int:
 
 
 def _to_float(literal: str) -> float:
-    return float(literal.replace(",", "").replace("\\,", "").replace(" ", ""))
+    return float(literal.replace(",", "").replace("\\,", "").replace(" ", "")
+                 .replace("−", "-").replace("–", "-"))
 
 
 def _iter_tex_files(paper_dir: Path) -> list[Path]:
@@ -142,10 +148,19 @@ def _iter_tex_files(paper_dir: Path) -> list[Path]:
     return files
 
 
+# 常见缩写后的点不切句（Fig. 3 / Eq. (1) / e.g. 5%），否则同句会被拆成两句漏判
+_SENTENCE_END = re.compile(
+    r"\b(?:Fig|Figs|Eq|Eqs|Ref|Refs|Tab|Sec|No|vs|cf|etc|al|e\.g|i\.e)\.\s*"  # 缩写，跳过
+    r"|[。！？]|[.!?](?=\s+[A-Z0-9\\(])"
+)
+
+
 def _sentences(text: str):
-    """按句号切句；小数点后的点不算句末（后面紧跟数字或空白+小写不算）。"""
+    """按句号切句；缩写后的点、小数点后的点不算句末。"""
     start = 0
-    for match in re.finditer(r"[。！？]|[.!?](?=\s+[A-Z0-9\\(])", text):
+    for match in _SENTENCE_END.finditer(text):
+        if re.match(r"[A-Za-z]", match.group(0)):   # 命中的是缩写，不是句末
+            continue
         yield start, match.end()
         start = match.end()
     if start < len(text):
@@ -181,7 +196,7 @@ def _check_arithmetic(text: str, filename: str, tolerance: float,
     issues: list[str] = []
     for pattern in (_FROM_TO_EN, _FROM_TO_CN):
         for match in pattern.finditer(text):
-            begin, end, saved, percent = (_to_float(item) for item in match.groups())
+            begin, end, saved, percent = (abs(_to_float(item)) for item in match.groups())
             line = _line_of(text, match.start())
             delta = abs((begin - end) - saved)
             # 工程量常是 0.x 量级：绝对下限按 0.001 起，不能用 0.5
@@ -201,11 +216,15 @@ def _check_arithmetic(text: str, filename: str, tolerance: float,
 
 
 def _check_sources(paper_dir: Path, text: str, filename: str) -> list[str]:
-    """text 必须是原文（含注释），否则 frozen-source 会被注释剥离吃掉。"""
+    """text 必须是原文（含注释），否则 frozen-source 会被注释剥离吃掉。
+
+    只允许指向工作区（论文/ 的上级目录）以内的文件：防止用戳把读取范围引到工作区外。
+    """
     issues: list[str] = []
     roots = [paper_dir, paper_dir.parent]
+    workspace = paper_dir.parent.resolve()
     for match in _SOURCE_STAMP.finditer(text):
-        raw_path, digest = match.group(1), match.group(2).lower()
+        raw_path, digest = match.group(1).strip(), match.group(2).lower()
         line = _line_of(text, match.start())
         target = None
         for root in roots:
@@ -215,6 +234,9 @@ def _check_sources(paper_dir: Path, text: str, filename: str) -> list[str]:
                 break
         if target is None:
             issues.append(f"{filename}:{line} frozen-source 指向的文件不存在: {raw_path}")
+            continue
+        if workspace not in target.parents and target != workspace:
+            issues.append(f"{filename}:{line} frozen-source 路径越出工作区，拒绝校验: {raw_path}")
             continue
         actual = hashlib.sha256(target.read_bytes()).hexdigest()
         if actual != digest:
@@ -274,18 +296,35 @@ def _flatten_numbers(node: Any, prefix: str, out: dict[str, float]) -> None:
                 out[prefix] = float(text.replace(",", ""))
 
 
+# 表格里"不算数据"的数字：上下标指数、引用/标签/图片选项、占位符、列格式说明
+_NON_DATA_NUMBER = re.compile(
+    r"[\^_]\{[^}]*\}|[\^_][A-Za-z0-9]"
+    r"|\\(?:ref|eqref|cite|label|includegraphics|input|lstinputlisting)(?:\[[^\]]*\])?\{[^}]*\}"
+    r"|\\ph\{[^}]*\}"
+    r"|\\begin\{tabular\}\{(?:[^{}]|\{[^{}]*\})*\}"
+)
+
+
+def _count_table_numbers(body: str) -> int:
+    return len(_CLAIM_NUMBER.findall(_NON_DATA_NUMBER.sub(" ", body)))
+
+
 def _check_table_stamps(text: str, filename: str, minimum: int) -> list[str]:
-    """数字表格必须声明来源：要么 frozen-source + sha256，要么显式 manual。"""
+    """数字表格必须声明来源：要么 frozen-source + sha256，要么显式 manual。
+
+    戳可以写在 \\begin{table} 之前 8 行内，也可以写在表体内部（注释行）；
+    计数用剥注释后的表体并剔除上下标/引用等非数据数字，找戳用原文。
+    """
     issues: list[str] = []
     for match in _TABLE_BLOCK.finditer(text):
-        body = _clean(match.group(1))
-        count = len(_CLAIM_NUMBER.findall(body))
+        raw_body = match.group(1)
+        count = _count_table_numbers(_clean(raw_body))
         if count < minimum:
             continue
         line = _line_of(text, match.start())
         prefix = text[: match.start()].splitlines()[-8:]
-        has_hash = any(_SOURCE_STAMP.search(item) for item in prefix) or _SOURCE_STAMP.search(body)
-        has_manual = any(_MANUAL_STAMP.search(item) for item in prefix) or _MANUAL_STAMP.search(body)
+        has_hash = any(_SOURCE_STAMP.search(item) for item in prefix) or _SOURCE_STAMP.search(raw_body)
+        has_manual = any(_MANUAL_STAMP.search(item) for item in prefix) or _MANUAL_STAMP.search(raw_body)
         if not (has_hash or has_manual):
             issues.append(
                 f"{filename}:{line} 表格含 {count} 个数字但未声明 frozen-source（重算后易残留旧行）"
@@ -354,7 +393,7 @@ def _check_claims(paper_dir: Path, thresholds: dict[str, Any] | None) -> list[st
             if expected is None:
                 issues.append(f"{path.name} 冻结键不存在: {key}")
                 continue
-            literal = literals[0]
+            literal = literals[0]   # "文中数字"只填一个数；带单位写 0.281 m 而不是 17.8% (0.281)
             decimals = len(literal.split(".")[1]) if "." in literal else 0
             if abs(round(expected, decimals) - float(literal.replace(",", ""))) > 1e-9:
                 issues.append(f"{path.name} 「{label}」与 {key}={expected} 不符")

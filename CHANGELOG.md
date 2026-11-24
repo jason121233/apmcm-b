@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 1.3.1 — 2026-11-25
+
+全仓深度审查修复（逻辑矛盾 / 规则冲突 / 边界遗漏 / 参数不匹配 / 安全）。规则口径不变，只修缺陷。
+
+- **门禁与文档对齐**：
+  - Phase 0 原文写"五项齐全"但代码只查文件存在 → 现在题型/核心量/递进表/命题树四项缺一 FAIL，真题参照 WARN（与 SKILL §3 一致）。
+  - Phase 2 原文写"py_compile 通过、产物非空"但未实现 → 新增 `求解/**/*.py` 逐个 `py_compile`、结果 CSV 只有表头即 FAIL。
+  - Phase 4 原文写"同维席间差 >20"但代码算的是总分极差 → 改为逐维度比对；`blocking` 非空 / `verdict=fail` 现在 FAIL（之前会被高分抵消）；权重/分数非数字不再崩栈。
+  - `maxErrorLines / nearTolerance / maxMismatch / seats / requireInterval / gridIndependenceMaxRelChange / maxTrainMissingShare / minNaiveImprovement` 这些声明了却没接线的阈值全部接入代码。
+- **误杀修复**：
+  - 模板自身的符号表（单位含 `^{-1}`）被 consistency 判成"13 个数字的大表" → 计数时剔除上下标/引用/占位符/列格式里的数字。
+  - 模板头部 `% 占位符 \ph{...} 必须替换` 注释被 placeholders 判成残留 → `.tex` 的 `\ph{`/中文占位只扫非注释部分；`占位(?!符)` 不再命中"占位符"。
+  - 示例数字按数字边界匹配（`17.8` 不再命中 `117.8`/`17.85`），且从模板 `冻结数字.json` 自动读取；数据文件（csv/json）里的示例值只告警，散文/代码里才 FAIL。
+  - TODO/待定类标记在 frame 阶段只告警，solve 起才阻断。
+  - 绝对化措辞去掉 `entire/entirely/全面`（用户口径里没有，且误杀率高）；工程术语豁免扩到 `fully coupled/implicit`、`full width/factorial/range` 等。
+- **边界遗漏**：
+  - `numeric_tokens` 支持千分位（`1,085` / `1\,085` / `1{,}085`）与科学计数法；摘要识别加 `\section*{摘要}`。
+  - 回测表没有"折"列时原来按行数冒充折数 → 现在 FAIL；模型对比表没有"模型"列 → FAIL。
+  - B4 骨架的真实产物路径（`求解/验证/`、`求解/图片/`）与门禁读取路径不一致 → 门禁同时接受 `求解/问题X/验证/`，B4 的 EDA 图按契约放 `求解/图片/`；骨架改为按脚本位置定位目录、补出 `结果/方案对比.csv`（否则 perf 必 FAIL）、有 matplotlib 时出 300 dpi 图。
+  - `check_perf` 关键词加"模型"，B4 的 `验证/模型对比.csv` 可顶替方案对比表。
+  - 图表配额只数 `论文/` 下的图（过程图不占配额）；新增表 ≤10、页 ≤25（从 `.log` 读）告警；缺 `.aux` 提示未跑第二遍。
+  - 区间算术支持负差值 `(-0.061, -17.8%)`；`Fig. 3` 这类缩写不再切断句子；`\SI{50.07}{\percent}` 也能识别。
+  - frozen-source 戳：路径可含空格；戳写在表体内部也算；只允许指向项目根以内（`../../` 越界 FAIL）。
+  - `SKIP_DIRS` 改为只在 root 顶层跳过 `scripts/templates/模型库/values`，`求解/问题1/scripts/` 这类项目子目录不再被漏扫。
+- **安全**：`consistency.py` 缺失或语法损坏给可读 FAIL 而非 traceback；溯源戳越界拒绝读取。
+- **模板/文档**：`\cref` 需要的 `cleveref` 补进两份 tex 模板（之前 README 让用 `\cref` 但模板没加载）；评分卡示例总分 84.9 → 84.8（算术）；降级声明合成不确定度 ±24% → ±23%（√529）；`问题X_求解.py` 参数表路径错指项目根 → 改为 `求解/`；缺 numpy/matplotlib 给可执行提示；pareto 示例列名改为模板真实列名、`--check` 顺序修正；SKILL §0 `--root ..` 方向写反已改；B14 守恒口径 1.5% → 2% 与门禁一致。
+- **测试**：`test_consistency.py` 31 项；合成 B1 工程四阶段与 B4 工程 solve 阶段端到端通过（B4 在无 matplotlib 环境仍产出全部 CSV）。
+
 ## 1.3.0 — 2026-11-24
 
 同步 C 题 `verify_all` 的第八项 `consistency` 到 B 题（`verify_b.py` 检查项 11 → 12）。防的是"单个数字都对、两处不是同一个数"。

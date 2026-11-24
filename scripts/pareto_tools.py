@@ -184,13 +184,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     header, rows = load_rows(path, objectives)
-    if not rows:
-        print(f"[ERROR] no numeric row for objectives {[o[0] for o in objectives]} in {path}",
-              file=sys.stderr)
-        return 2
+    # 先报"列不存在"，再报"无数值行"：列名拼错时前者才是真因
     missing = [o for o, _ in objectives if o not in header]
     if missing:
         print(f"[ERROR] column(s) missing: {missing}; header={header}", file=sys.stderr)
+        return 2
+    if not rows:
+        print(f"[ERROR] no numeric row for objectives {[o[0] for o in objectives]} in {path}",
+              file=sys.stderr)
         return 2
 
     z = to_min_space(rows, objectives)

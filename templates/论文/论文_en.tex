@@ -1,5 +1,5 @@
 % ============================================================
-% APMCM B 题英文论文模板（apmcm-b skill v1.0）
+% APMCM B 题英文论文模板（apmcm-b skill v1.3）
 % 编译：xelatex 论文.tex  （连跑两遍，第二遍补齐交叉引用）
 % 规则：Summary 必须在第一页；不设目录；图题在下、表题在上
 % 占位符 \ph{...} 必须全部替换，否则 verify_b.py 会判 FAIL
@@ -15,6 +15,7 @@
 \usepackage{enumitem}
 \usepackage{listings}
 \usepackage[hidelinks]{hyperref}
+\usepackage{cleveref}  % \cref 必须在 hyperref 之后加载
 
 \captionsetup{font=small,labelfont=bf,skip=4pt}
 \lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,
