@@ -1,6 +1,6 @@
 {
   "$comment": "apmcm-b 阈值唯一来源。SKILL.md / 模型库 / scripts 只引用此处，冲突以此为准。",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "compile": {
     "runs": 2,
     "maxErrorLines": 0,
@@ -93,7 +93,9 @@
     "enParagraphStd": 15,
     "zhParagraphMinChars": 80,
     "zhParagraphStd": 50,
-    "note": "文风体检（不判内容）：中文 >=200 字走中文规则、否则英文 >=200 词走英文规则，两者都不足才 SKIP；AI 套话每处扣 phrasePenalty、单类上限 phraseCap；句首连接词超过 connectorFree 次后每次扣 connectorPenalty（上限 connectorCap）；句式重复与整句重复合计上限 repeatCap；>=3 段且每段达标时词数/字数标准差低于阈值扣 paragraphPenalty；总分 >=minScore 为 PASS；确需放宽用 --soft aiTaste，但必须在摘要注明"
+    "language": "auto",
+    "zhCharToWordRatio": 2,
+    "note": "文风体检（不判内容）：按主导语言选规则（中文 >=200 字且按 zhCharToWordRatio 折算后仍多于英文词数才判中文；系数默认 2，用 3 会让『500 词英文+230 字图注』误判中文；也可用 --language auto|zh|en 强制，强制仍受 200 字/词下限约束）；AI 套话每处扣 phrasePenalty、单类上限 phraseCap；句首连接词超过 connectorFree 次后每次扣 connectorPenalty（上限 connectorCap）；句式重复与整句重复合计上限 repeatCap；>=3 段且每段达标时词数/字数标准差低于阈值扣 paragraphPenalty；总分 >=minScore 为 PASS；确需放宽用 --soft aiTaste，但必须在摘要注明"
   },
   "units": {
     "minSymbolRows": 8,

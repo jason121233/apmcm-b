@@ -109,5 +109,77 @@ class LanguageSelectTest(unittest.TestCase):
         self.assertEqual(ai_taste.main([]), 2)
 
 
+class LanguageDominanceTest(unittest.TestCase):
+    EN_LONG = " ".join([P1, P2] * 13)                     # 约 990 词（接近真实 25 页正文量级）
+    ZH_CAPTION = "图三给出尾车表面压力分布，颜色由蓝至红表示压力升高，尾涡区出现明显低压带。" * 7  # 约 230 字
+
+    def test_english_dominant_with_chinese_captions(self):
+        r = ai_taste.analyze(self.EN_LONG + "\n\n" + self.ZH_CAPTION, {})
+        self.assertEqual(r["lang"], "en")
+        self.assertIn("按主导语言判为英文", r["detail"])
+
+    def test_chinese_dominant_with_english_terms(self):
+        body = ChineseRulesTest.BASE * 4                 # 约 480 字
+        r = ai_taste.analyze(body + " " + "drag coefficient and mesh independence", {})
+        self.assertEqual(r["lang"], "zh")
+
+    def test_forced_zh_does_not_exempt_floor(self):
+        r = ai_taste.analyze(self.EN_LONG, {"language": "zh"})
+        self.assertEqual(r["status"], "SKIP")
+        self.assertIn("强制中文", r["detail"])
+
+    def test_forced_en_does_not_exempt_floor(self):
+        r = ai_taste.analyze(ChineseRulesTest.BASE, {"language": "en"})
+        self.assertEqual(r["status"], "SKIP")
+        self.assertIn("强制英文", r["detail"])
+
+    def test_forced_en_on_english(self):
+        r = ai_taste.analyze(self.EN_LONG, {"language": "en"})
+        self.assertEqual(r["lang"], "en")
+        self.assertIn("强制英文", r["detail"])
+
+
+UNI_PARAS = [
+    ("The proposed fairing reduces the drag coefficient by seventeen percent relative to the "
+     "baseline body under the same frontal area, the same ground clearance, and the same "
+     "Reynolds number, while the lift remains inside the declared band."),
+    ("Three initial guesses and two optimizers converge to one design within the declared "
+     "tolerance, the conservation check keeps the relative residual below two percent for "
+     "every operating point, and mesh independence stays below one percent."),
+    ("The Pareto front contains six non dominated designs, the weighted ranking keeps the "
+     "balanced scheme on top, the manufacturing constraints on the fairing angle and panel "
+     "thickness remain satisfied, and the cost estimate stays inside budget."),
+    ("A sensitivity sweep over the convective coefficient perturbs the input by twenty "
+     "percent, the ranking of candidate designs does not change, the declared error band "
+     "still covers every measured value, and the surrogate stays within one point six kelvin."),
+    ("The wake survey confirms that the total pressure deficit behind the trailer shrinks by "
+     "eleven percent and the turbulent kinetic energy peak moves two hundred millimetres "
+     "downstream of the original location."),
+    ("The cost model separates material, tooling, and assembly, the quoted price stays "
+     "inside the budget envelope, and the payback period remains below three years for "
+     "every candidate scheme that survived the constraints."),
+]
+
+
+class RealPathTest(unittest.TestCase):
+    """必须走 analyze() 的完整提取路径，防止"直接调检查函数过、CLI 失效"。"""
+
+    def test_hard_wrapped_paragraphs_still_detected(self):
+        tex = "\n\n".join(
+            "\n".join(" ".join(p.split()[i:i + 8]) for i in range(0, len(p.split()), 8))
+            for p in UNI_PARAS)
+        r = ai_taste.analyze(tex, {})
+        self.assertGreaterEqual(r["meta"]["paragraphs"], 5)
+        self.assertTrue(any("段落过于均匀" in i for i in r["issues"]))
+        self.assertEqual(r["score"], 90)
+
+    def test_chinese_hard_wrap_keeps_paragraphs(self):
+        blocks = [("尾车鼻锥角从十二度增至十八度，整车阻力系数由零点三一二降至零点二八一，"
+                   "尾涡强度同步下降，压力恢复更加充分。") * 2 for _ in range(3)]
+        tex = "\n\n".join("\n".join(b[i:i + 20] for i in range(0, len(b), 20)) for b in blocks)
+        r = ai_taste.analyze(tex, {"zhMinChars": 40})
+        self.assertEqual(r["meta"]["paragraphs"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

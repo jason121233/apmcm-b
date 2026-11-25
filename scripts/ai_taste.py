@@ -2,12 +2,13 @@
 """apmcm-b :: ai_taste.py
 
 论文文风体检（不判内容对错，只判"像不像模板套话"）：AI 套话词表、句首连接词堆叠、
-句式/整句重复、段落过于均匀。中英文自动选语言：中文 ≥200 字走中文规则，否则英文
-≥200 词走英文规则；两者都不足才 SKIP（正文过短，无法判定）。
+句式/整句重复、段落过于均匀。按主导语言选规则（中文 ≥200 字且 1 字≈3 词折算后
+仍多于英文词数才判中文），可用 --language 强制；两者都不足才 SKIP（正文过短）。
 
 用法：
   python ai_taste.py 论文/论文.tex
   python ai_taste.py --dir 论文 --json
+  python ai_taste.py --dir 论文 --language en
 退出码：0 PASS / 1 FAIL（score < minScore）/ 2 输入错误 / 3 SKIP（正文过短）
 阈值：../values/thresholds.json 的 aiTaste 节（缺省用内置默认值）。
 """
@@ -32,6 +33,8 @@ DEFAULT = {
     "connectorCap": 20,
     "repeatCap": 45,
     "paragraphPenalty": 10,
+    "language": "auto",
+    "zhCharToWordRatio": 2,
     "enParagraphMinWords": 25,
     "enParagraphStd": 15,
     "zhParagraphMinChars": 80,
@@ -54,7 +57,7 @@ EN_PHRASES = [
     "game-changer",
     "seamless integration",
     "pivotal role",
-    "multifaceted",
+    "a myriad of",
     "underscores the importance",
     "comprehensive understanding",
     "serves as a bridge",
@@ -248,6 +251,40 @@ def _analyze_zh(prose: str, cfg: dict) -> tuple[list[dict], dict]:
     return out, {"paragraphs": len(paras), "sentences": len(sents)}
 
 
+def _pick_language(zh_chars: int, en_words: int, conf: dict) -> tuple[str | None, str]:
+    """选语言：auto 按主导语言（中文按 zhCharToWordRatio 折算后仍占优才判中文），可强制 zh/en。
+
+    只看"中文 ≥200 字"会把一篇 5000 词英文论文整体判成中文：中文词表在英文正文
+    上一条不命中 → 100 分假绿。强制语言同样受 200 字/词下限约束，避免用 20 个
+    汉字把英文论文"洗"成中文 PASS。
+
+    折算系数默认 2 而不是 3：1 个汉字的信息量约等于 1–2 个英文词；用 3 会让
+    "500 词英文 + 230 字中文图注"（690 > 500）反而判中文，正是要修的假绿。
+    """
+    zh_min, en_min = conf["zhMinChars"], conf["enMinWords"]
+    ratio = float(conf.get("zhCharToWordRatio", 2) or 2)
+    mode = str(conf.get("language", "auto")).lower()
+    if mode == "zh":
+        if zh_chars < zh_min:
+            return None, f"强制中文，但正文只有 {zh_chars} 字（<{zh_min}），不判定"
+        return "zh", "强制中文"
+    if mode == "en":
+        if en_words < en_min:
+            return None, f"强制英文，但正文只有 {en_words} 词（<{en_min}），不判定"
+        return "en", "强制英文"
+    zh_ok, en_ok = zh_chars >= zh_min, en_words >= en_min
+    if zh_ok and en_ok:
+        if zh_chars * ratio > en_words:
+            return "zh", f"按主导语言判为中文（{zh_chars} 字 ×{ratio:g} > 英文 {en_words} 词）"
+        return "en", f"按主导语言判为英文（中文 {zh_chars} 字 ×{ratio:g} ≤ 英文 {en_words} 词）"
+    if zh_ok:
+        return "zh", ""
+    if en_ok:
+        return "en", ""
+    return None, (f"正文过短（中文 {zh_chars} 字 / 英文 {en_words} 词，"
+                  f"未达 {zh_min} 字或 {en_min} 词），不判定")
+
+
 def analyze(text: str, cfg: dict | None = None) -> dict:
     conf = dict(DEFAULT)
     if cfg:
@@ -256,25 +293,26 @@ def analyze(text: str, cfg: dict | None = None) -> dict:
     zh_chars = len(_CJK.findall(prose))
     en_words = _en_words(prose)
 
-    if zh_chars >= conf["zhMinChars"]:
-        lang, size = "zh", f"{zh_chars} 字"
-        deductions, meta = _analyze_zh(prose, conf)
-    elif en_words >= conf["enMinWords"]:
-        lang, size = "en", f"{en_words} 词"
-        deductions, meta = _analyze_en(prose, conf)
-    else:
+    lang, note = _pick_language(zh_chars, en_words, conf)
+    if lang is None:
         return {
             "id": "aiTaste", "status": "SKIP", "lang": "none", "score": None,
             "size": {"zh_chars": zh_chars, "en_words": en_words},
-            "issues": [],
-            "detail": (f"正文过短（中文 {zh_chars} 字 / 英文 {en_words} 词，"
-                       f"未达 {conf['zhMinChars']} 字或 {conf['enMinWords']} 词），不判定"),
+            "issues": [], "detail": note,
         }
+    if lang == "zh":
+        size = f"{zh_chars} 字"
+        deductions, meta = _analyze_zh(prose, conf)
+    else:
+        size = f"{en_words} 词"
+        deductions, meta = _analyze_en(prose, conf)
 
     score = max(0, round(100 - sum(d["points"] for d in deductions)))
     status = "PASS" if score >= conf["minScore"] else "FAIL"
     issues = [f"{d['label']} −{d['points']:g}（{d['detail']}）" for d in deductions]
     detail = f"score {score} / 阈值 {conf['minScore']:g}；{lang} 正文 {size}，{len(deductions)} 类扣分"
+    if note:
+        detail += f"；{note}"
     return {
         "id": "aiTaste", "status": status, "lang": lang, "score": score,
         "size": {"zh_chars": zh_chars, "en_words": en_words},
@@ -303,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dir", default=None, help="论文目录（与文件列表二选一）")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--min-score", type=float, default=None)
+    ap.add_argument("--language", choices=["auto", "zh", "en"], default=None,
+                    help="强制语言（仍受 200 字/词下限约束）；默认 auto 按主导语言判定")
     args = ap.parse_args(argv)
 
     if args.dir and args.files:
@@ -324,8 +364,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[ERROR] 文件不存在: {', '.join(missing)}", file=sys.stderr)
             return 2
 
-    cfg = {"minScore": args.min_score} if args.min_score is not None else None
-    result = analyze_files(paths, cfg)
+    cfg: dict = {}
+    if args.min_score is not None:
+        cfg["minScore"] = args.min_score
+    if args.language:
+        cfg["language"] = args.language
+    result = analyze_files(paths, cfg or None)
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

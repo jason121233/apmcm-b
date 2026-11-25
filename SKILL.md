@@ -1,7 +1,7 @@
 ---
 name: apmcm-b
 description: "亚太杯 APMCM B 题专用求解技能，按真题分布以工程器物线为主轨：机理建模、外形/膜系/尺寸优化、多物理场耦合、布局与数量优化、方案比选与工程可行性；数据统计线（附件时序/表格的清洗、相关性、回归、预测、风险、聚类分类）作为副轨与混合题支撑。用户贴出 B 题、要求按 B 题口径建模/编码/写论文/评审时触发：先判工程题还是数据题（B1 单场器件 / B2 多物理场 / B3 布局系统 / B4 数据，B4-1 时序 / B4-2 关联 / B4-3 风险分类；器件题带数据表记 B1+B4 混合），再按五阶段门禁推进；参数来源分级、降级声明、多目标口径、时间切分与防泄漏按题型加严。"
-version: 1.4.0
+version: 1.4.1
 updated: 2026-11
 tags: [APMCM, 亚太杯, B题, 工程优化, 多物理场, 膜系TMM, 热网络, 气动, 时间序列, 预测, 英文论文]
 ---
@@ -97,7 +97,7 @@ Phase 0 框架 → Phase 1 推导 → Phase 2 编码 → Phase 2.5 独立验算 
 | 1 | 每题 `求解/模型推导/问题X_数学推导.md`：量纲、假设 [强]/[弱]、方法理由与备选；另交 `符号与单位表.md` + `参数来源表.csv`（B4 为 `数据核检.md`） | 每题一份（缺量纲/假设/方法任一块告警）；单位表 ≥8 行且含"单位"列；参数表 ≥10 行、五列齐全、假设类 ≤30%；B4 核检六项齐全 |
 | 2 | `求解/问题X/问题X_求解.py` + `结果/*.csv` + `图片/*.png` + `运行说明.md` + `requirements.txt` | 每个 `求解/问题X/` 目录都要有自己的 `.py`（不能只交一问）；`py_compile` 通过 → **实际运行** → 结果 CSV 非空（只有表头即 FAIL）；降级声明四字段、守恒残差 ≤2%、初值 ≥3/算法 ≥2、网格无关性 ≤2%（B2 必交）；运行说明/requirements 缺失只 WARN |
 | 2.5 | 独立验算（信息隔离，另起一路复算） | 人工流程：分歧 <10% PASS；10–30% 证据仲裁；>30% 回退 Phase 2。不设机器门禁，结论与仲裁证据写进 `审稿/修复记录.md`（只有分数没有分歧率的不算） |
-| 3 | `论文/论文.tex` → `论文/论文.pdf` | `xelatex` 连跑 2 遍（缺 `.aux` 告警）；`论文.log` 中 `^!` 错误行 = 0；图 DPI ≥300 或 ≥1800 px；**`consistency` 六判据无冲突**（见 §5.3）；**`aiTaste` ≥80**（中英文自动选语言，正文 <200 字/词才 SKIP；`--soft aiTaste` 降级须在摘要注明）；图 >12/表 >10/页 >25 告警 |
+| 3 | `论文/论文.tex` → `论文/论文.pdf` | `xelatex` 连跑 2 遍（缺 `.aux` 告警）；`论文.log` 中 `^!` 错误行 = 0；图 DPI ≥300 或 ≥1800 px；**`consistency` 六判据无冲突**（见 §5.3）；**`aiTaste` ≥80**（按主导语言判定：中文 ≥200 字且按 1 字≈2 词折算后仍多于英文词数才走中文规则，可用 `--language zh|en` 强制、强制仍受 200 下限约束；`--soft aiTaste` 降级须在摘要注明）；图 >12/表 >10/页 >25 告警 |
 | 4 | `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md` | 维度恰为 7 项（summary/assumptions/model/results/validation/engineering/writing）、每维权重等于契约、每维有"文件+位置+原文"证据、权重和 = 1；`weighted_total` 与机器算差 ≤0.5；卡内 `seat` 与文件名一致；单席 ≥85 **且无单维 <70** 才是一等奖档；任一席 <70 不通过；任一席 `blocking` 非空或 `verdict=fail` 直接 FAIL；同维席间差 >20 重评；三席逐维分数全同只 WARN |
 
 阈值唯一来源：`$SKILL_ROOT/values/thresholds.json`（本表与之冲突时以文件为准）。
@@ -189,7 +189,7 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 | `pareto_tools.py` | 非支配筛选/超体积/加权排序/支配检查 | `python pareto_tools.py --csv 求解/优化/Pareto.csv --objectives "成本(元):min,综合性能得分:max" --weights 0.5,0.5 --check "baseline=S1-原始设计,ours=S3-均衡方案"` |
 | `consistency.py` | 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim） | 由 `verify_b.py --phase paper` 自动调用 |
 | `freeze_stamp.py` | 生成 `% frozen-source: <path> sha256:<hex>` 溯源戳 | `python freeze_stamp.py 求解/问题1/结果/表5.csv` |
-| `ai_taste.py` | 文风体检：AI 套话/句首连接词/句式重复/段落均匀度（中英文自动选语言） | `python ai_taste.py --dir 论文`（`--json`、`--min-score 85`） |
+| `ai_taste.py` | 文风体检：AI 套话/句首连接词/句式重复/段落均匀度（按主导语言选规则） | `python ai_taste.py --dir 论文`（`--json`、`--min-score 85`、`--language en`） |
 | `verify_b.py` | 13 项确定性门禁 | `python verify_b.py --root . --phase paper` |
 | `validate_skill.py` | 技能包体检：必需文件、B01–B20 连续、SKILL/thresholds/CHANGELOG 三方版本一致、文档引用落位、脚本可编译 | `python validate_skill.py`（改完包必跑） |
 

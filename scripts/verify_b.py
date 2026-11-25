@@ -118,6 +118,7 @@ DEFAULT_CFG = {
         "repeatCap": 45, "paragraphPenalty": 10,
         "enParagraphMinWords": 25, "enParagraphStd": 15,
         "zhParagraphMinChars": 80, "zhParagraphStd": 50,
+        "language": "auto", "zhCharToWordRatio": 2,
     },
 }
 
