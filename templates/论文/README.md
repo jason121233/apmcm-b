@@ -33,7 +33,7 @@ python "$env:USERPROFILE\.dsh\skills\apmcm-b\scripts\verify_b.py" --root . --pha
 
 ## 4. 没有 TeX 怎么办
 
-按 SKILL.md §8 降级：交 `.tex` + 编译命令 + 在 `运行说明.md` 写明"本机未安装 TeX，未编译"，门禁加 `--allow-missing compile`。禁止伪造 PDF。
+按 SKILL.md §8 降级：交 `.tex` + 编译命令 + 在 `求解/运行说明.md`（模板 `templates/求解/运行说明.md`）写明"本机未安装 TeX，未编译"，门禁加 `--allow-missing compile`。禁止伪造 PDF。
 
 推荐安装方式（任选其一）：TeX Live（完整）、MiKTeX（Windows 图形安装）、Tectonic（单文件，首次编译自动拉包但需要网络）。
 

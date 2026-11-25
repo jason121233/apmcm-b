@@ -1,6 +1,6 @@
 {
   "$comment": "apmcm-b 阈值唯一来源。SKILL.md / 模型库 / scripts 只引用此处，冲突以此为准。",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "compile": {
     "runs": 2,
     "maxErrorLines": 0,
@@ -63,9 +63,19 @@
   "review": {
     "awardScore": 85,
     "floor": 70,
+    "awardDimensionFloor": 70,
     "spreadRecheck": 20,
     "seats": 3,
-    "note": "三席盲评：权重和 = 1；单席加权 >=85 为一等奖档；任一席 <70 不通过；blocking 非空或 verdict=fail 直接 FAIL；同一维度席间极差 >20 需带证据重评（按维度逐比，不看总分）"
+    "dimensions": {
+      "summary": 0.10,
+      "assumptions": 0.10,
+      "model": 0.25,
+      "results": 0.20,
+      "validation": 0.15,
+      "engineering": 0.10,
+      "writing": 0.10
+    },
+    "note": "三席盲评：维度必须恰为 dimensions 的 7 项、权重与契约一致、每维有证据；权重和 = 1；单席加权 >=85 且无单维 <awardDimensionFloor 才是一等奖档；任一席 <70 不通过；blocking 非空或 verdict=fail 直接 FAIL；同一维度席间极差 >20 需带证据重评（按维度逐比，不看总分）；三席逐维分数完全相同给 WARN（独立性存疑）"
   },
   "units": {
     "minSymbolRows": 8,

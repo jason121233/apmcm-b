@@ -86,12 +86,17 @@ _DEFAULT_CLAIM_NAMES = (
 
 
 def _read_text(path: Path) -> str:
-    for enc in ("utf-8", "utf-8-sig", "gbk"):
+    """BOM/UTF-8/GB18030/GBK 依次尝试，统一 CRLF/CR → LF（跨机器哈希与行号才一致）。"""
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
         try:
-            return path.read_text(encoding=enc)
+            text = path.read_text(encoding=enc)
+            break
         except (UnicodeDecodeError, LookupError):
             continue
-    return path.read_text(encoding="utf-8", errors="ignore")
+    if text is None:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _threshold(thresholds: dict[str, Any] | None, key: str, default: Any) -> Any:
@@ -139,13 +144,50 @@ def _to_float(literal: str) -> float:
                  .replace("−", "-").replace("–", "-"))
 
 
+_INPUT_RE = re.compile(r"\\(?:input|include)\s*\{([^}]+)\}")
+
+
 def _iter_tex_files(paper_dir: Path) -> list[Path]:
-    main = paper_dir / "论文.tex"
-    files = [main] if main.is_file() else []
-    for path in sorted(paper_dir.rglob("*.tex")):
-        if path != main and path.is_file():
-            files.append(path)
-    return files
+    """从主文件沿 \\input/\\include 递归收集；找不到主文件才退回全部 .tex。
+
+    只扫全部 .tex 会把备份稿/旧版草稿里的数字与表格也算进来，造成假冲突/假通过。
+    """
+    if not paper_dir.is_dir():
+        return []
+    main = None
+    for name in ("论文.tex", "main.tex", "paper.tex"):
+        candidate = paper_dir / name
+        if candidate.is_file():
+            main = candidate
+            break
+    if main is None:
+        tops = sorted(paper_dir.glob("*.tex"))
+        if len(tops) == 1:
+            main = tops[0]
+    if main is None:
+        return sorted(paper_dir.rglob("*.tex"))
+
+    seen: set[Path] = set()
+    out: list[Path] = []
+
+    def visit(path: Path) -> None:
+        try:
+            path = path.resolve()
+        except OSError:
+            return
+        if path in seen or not path.is_file() or path.suffix.lower() != ".tex":
+            return
+        seen.add(path)
+        out.append(path)
+        for match in _INPUT_RE.finditer(_read_text(path)):
+            raw = match.group(1).strip()
+            child = path.parent / raw
+            if child.suffix.lower() != ".tex":
+                child = child.with_suffix(".tex")
+            visit(child)
+
+    visit(main)
+    return out or sorted(paper_dir.rglob("*.tex"))
 
 
 # 常见缩写后的点不切句（Fig. 3 / Eq. (1) / e.g. 5%），否则同句会被拆成两句漏判
@@ -333,35 +375,81 @@ def _check_table_stamps(text: str, filename: str, minimum: int) -> list[str]:
 
 
 def _claim_columns(header: list[str]) -> tuple[int, int]:
-    """找 claim 表的"文中数字"和"冻结键"列；兼容中英文表头。"""
+    """找 claim 表的"文中数字"列和"冻结键"列；兼容中英文表头。
+
+    不能只按"文中"前缀取第一列：`文中位置,文中数字,冻结键` 这种表头会把
+    "第3段" 当成文中数字，把 3 与 cd_opt 比对造成假冲突。含"数字"且不含
+    位置/说明/来源的列优先。
+    """
     label_idx = -1
     key_idx = -1
+    skip_words = ("位置", "说明", "章节", "来源", "备注")
+    for index, cell in enumerate(header):
+        name = cell.strip()
+        if label_idx < 0 and "数字" in name and not any(w in name for w in skip_words):
+            label_idx = index
     for index, cell in enumerate(header):
         name = cell.strip()
         low = name.lower()
-        if label_idx < 0 and ("文中" in name or "信中" in name or "数字" in name or "claim" in low):
-            label_idx = index
-        if key_idx < 0 and ("冻结" in name or "键" in name or "key" in low or "来源" in name):
+        if key_idx < 0 and ("冻结" in name or name.endswith("键") or low == "key"):
             key_idx = index
+    if label_idx < 0:
+        for index, cell in enumerate(header):
+            name = cell.strip()
+            low = name.lower()
+            if any(w in name for w in skip_words):
+                continue
+            if "文中" in name or "信中" in name or "claim" in low:
+                label_idx = index
+                break
+    if key_idx < 0:
+        for index, cell in enumerate(header):
+            name = cell.strip()
+            low = name.lower()
+            if index != label_idx and ("键" in name or "key" in low or "来源" in name):
+                key_idx = index
+                break
     if label_idx < 0:
         label_idx = 0
     if key_idx < 0 or key_idx == label_idx:
-        key_idx = 1 if label_idx == 0 else 0
+        key_idx = next(i for i in range(len(header)) if i != label_idx) if len(header) > 1 else 1
     return label_idx, key_idx
 
 
-def _check_claims(paper_dir: Path, thresholds: dict[str, Any] | None) -> list[str]:
+def _claim_roots(paper_dir: Path, workspace: Path | None) -> list[Path]:
+    """claim/冻结数字只在 求解/ 与 论文/ 内找。
+
+    绝不 rglob 整个 workspace：论文放在 %TEMP%/共享目录时，会把机器上残留的
+    别人的 letter_claims.csv + 冻结数字.json 当本项目产物（Windows 复核实测）。
+    """
+    roots: list[Path] = []
+    base = workspace or paper_dir.parent
+    solve = base / "求解"
+    if solve.is_dir():
+        roots.append(solve)
+    if paper_dir.is_dir():
+        roots.append(paper_dir)
+    seen, out = set(), []
+    for root in roots:
+        rp = root.resolve()
+        if rp not in seen:
+            seen.add(rp)
+            out.append(root)
+    return out
+
+
+def _check_claims(paper_dir: Path, thresholds: dict[str, Any] | None,
+                  workspace: Path | None = None) -> list[str]:
     """claim 映射表的数值必须与冻结值一致（正文印旧数、产物是新数）。"""
-    workspace = paper_dir.parent
-    solve_dir = workspace / "求解"
-    search_root = solve_dir if solve_dir.is_dir() else workspace
+    roots = _claim_roots(paper_dir, workspace)
     frozen: dict[str, float] = {}
-    for path in sorted(search_root.rglob("冻结数字.json")):
-        try:
-            payload = json.loads(_read_text(path))
-        except (OSError, ValueError):
-            continue
-        _flatten_numbers(payload, "", frozen)
+    for root in roots:
+        for path in sorted(root.rglob("冻结数字.json")):
+            try:
+                payload = json.loads(_read_text(path))
+            except (OSError, ValueError):
+                continue
+            _flatten_numbers(payload, "", frozen)
     if not frozen:
         return []
 
@@ -369,7 +457,10 @@ def _check_claims(paper_dir: Path, thresholds: dict[str, Any] | None) -> list[st
     allowed_names = {str(name) for name in configured} if isinstance(configured, (list, tuple, set)) else set(_DEFAULT_CLAIM_NAMES)
 
     issues: list[str] = []
-    for path in sorted(search_root.rglob("*.csv")):
+    claim_paths: list[Path] = []
+    for root in roots:
+        claim_paths.extend(sorted(root.rglob("*.csv")))
+    for path in sorted(set(claim_paths)):
         if path.name not in allowed_names:
             continue
         try:
@@ -425,7 +516,7 @@ def check_consistency(
         issues += _check_sources(paper_dir, raw, path.name)
         issues += _check_quotes(raw, path.name, quote_minimum)
         issues += _check_table_stamps(raw, path.name, table_minimum)
-    issues += _check_claims(paper_dir, thresholds)
+    issues += _check_claims(paper_dir, thresholds, workspace)
 
     status = "FAIL" if issues else "PASS"
     detail = f"跨位置一致性 {len(issues)} 处冲突" if issues else "绝对化措辞/区间算术/生成物溯源/引文/表格/claim 六类均未命中"

@@ -1,7 +1,7 @@
 ---
 name: apmcm-b
 description: "亚太杯 APMCM B 题专用求解技能，按真题分布以工程器物线为主轨：机理建模、外形/膜系/尺寸优化、多物理场耦合、布局与数量优化、方案比选与工程可行性；数据统计线（附件时序/表格的清洗、相关性、回归、预测、风险、聚类分类）作为副轨与混合题支撑。用户贴出 B 题、要求按 B 题口径建模/编码/写论文/评审时触发：先判工程题还是数据题（B1 单场器件 / B2 多物理场 / B3 布局系统 / B4 数据，B4-1 时序 / B4-2 关联 / B4-3 风险分类；器件题带数据表记 B1+B4 混合），再按五阶段门禁推进；参数来源分级、降级声明、多目标口径、时间切分与防泄漏按题型加严。"
-version: 1.3.1
+version: 1.3.2
 updated: 2026-11
 tags: [APMCM, 亚太杯, B题, 工程优化, 多物理场, 膜系TMM, 热网络, 气动, 时间序列, 预测, 英文论文]
 ---
@@ -95,10 +95,10 @@ Phase 0 框架 → Phase 1 推导 → Phase 2 编码 → Phase 2.5 独立验算 
 |---|---|---|
 | 0 | `求解/模型推导/框架设计.md`：题型、真题参照、核心量（≤3）、N 问递进表、命题树（≤2 层） | 题型/核心量/递进表/命题树四项缺一 FAIL；真题参照缺失只告警 |
 | 1 | 每题 `求解/模型推导/问题X_数学推导.md`：量纲、假设 [强]/[弱]、方法理由与备选；另交 `符号与单位表.md` + `参数来源表.csv`（B4 为 `数据核检.md`） | 每题一份（缺量纲/假设/方法任一块告警）；单位表 ≥8 行且含"单位"列；参数表 ≥10 行、五列齐全、假设类 ≤30%；B4 核检六项齐全 |
-| 2 | `求解/问题X/问题X_求解.py` + `结果/*.csv` + `图片/*.png` | `py_compile` 通过 → **实际运行** → 结果 CSV 非空（只有表头即 FAIL）；降级声明四字段、守恒残差 ≤2%、初值 ≥3/算法 ≥2、网格无关性 ≤2%（B2 必交） |
-| 2.5 | 独立验算（信息隔离，另起一路复算） | 分歧 <10% PASS；10–30% 证据仲裁；>30% 回退 Phase 2 |
+| 2 | `求解/问题X/问题X_求解.py` + `结果/*.csv` + `图片/*.png` + `运行说明.md` + `requirements.txt` | 每个 `求解/问题X/` 目录都要有自己的 `.py`（不能只交一问）；`py_compile` 通过 → **实际运行** → 结果 CSV 非空（只有表头即 FAIL）；降级声明四字段、守恒残差 ≤2%、初值 ≥3/算法 ≥2、网格无关性 ≤2%（B2 必交）；运行说明/requirements 缺失只 WARN |
+| 2.5 | 独立验算（信息隔离，另起一路复算） | 人工流程：分歧 <10% PASS；10–30% 证据仲裁；>30% 回退 Phase 2。不设机器门禁，结论与仲裁证据写进 `审稿/修复记录.md`（只有分数没有分歧率的不算） |
 | 3 | `论文/论文.tex` → `论文/论文.pdf` | `xelatex` 连跑 2 遍（缺 `.aux` 告警）；`论文.log` 中 `^!` 错误行 = 0；图 DPI ≥300 或 ≥1800 px；**`consistency` 六判据无冲突**（见 §5.3）；图 >12/表 >10/页 >25 告警 |
-| 4 | `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md` | 单席加权 ≥85 为一等奖档；任一席 <70 不通过；任一席 `blocking` 非空或 `verdict=fail` 直接 FAIL；同维席间差 >20 重评 |
+| 4 | `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md` | 维度恰为 7 项（summary/assumptions/model/results/validation/engineering/writing）、每维权重等于契约、每维有"文件+位置+原文"证据、权重和 = 1；`weighted_total` 与机器算差 ≤0.5；卡内 `seat` 与文件名一致；单席 ≥85 **且无单维 <70** 才是一等奖档；任一席 <70 不通过；任一席 `blocking` 非空或 `verdict=fail` 直接 FAIL；同维席间差 >20 重评；三席逐维分数全同只 WARN |
 
 阈值唯一来源：`$SKILL_ROOT/values/thresholds.json`（本表与之冲突时以文件为准）。
 
@@ -129,7 +129,7 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 
 **环境自检（Day1 必做，5 分钟）**：`python -c "import numpy, matplotlib"`、`xelatex --version`、`python $SKILL_ROOT/scripts/tmm.py --layers "SiO2,1.46,0,200" --lambda 500:1500:100 --quiet`。任一失败先修环境，不要等 Day2。
 
-## 4. 五条硬口径（最容易翻车的地方）
+## 4. 六条硬口径（最容易翻车的地方）
 
 **① 参数来源分级**（B1–B3）：`题给 > 文献 > 手册/数据库 > 拟合 > 假设`。每条参数登记来源类型、来源明细（作者年份+表号 / 手册名+表号）、不确定度；**假设类参数占比 ≤30%**。物性一律带温度/压力工况。
 
@@ -140,6 +140,8 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 **④ 时间切分与防泄漏**（B4）：按时间切 train/val/test，回测 ≥3 折；标准化/插值/特征选择只在训练段 fit；滑动窗口样本按时间块切分；**禁止 `train_test_split(shuffle=True)`**。`求解/数据核检.md` 的"泄漏检查"要写明切分方式与特征时间窗。
 
 **⑤ 器件优先**（B1+B4）：题面给了器物，论文主线就必须是器件与优化；数据只能用于参数标定和验证，且必须在推导章写清"哪个测点→哪个参数→什么置信区间"。只做数据 EDA 不交器件参数，按跑题处理。
+
+**⑥ 评分卡七维契约**：三席用同一套维度与权重（`values/thresholds.json` 的 `review.dimensions` 是唯一来源）：summary .10 / assumptions .10 / model .25 / results .20 / validation .15 / engineering .10 / writing .10。每维写一条证据（文件名 + 位置 + 原文），只写"good/bad/无"不算；缺维、多出维度、权重漂移一律 FAIL。加权 ≥85 只是入围，还要**无单维 <70**（`awardDimensionFloor`）才算一等奖档，避免"总分高但某一维塌了"。`weighted_total` 手填值与机器算差 >0.5 直接 FAIL——不要手算总分。
 
 ## 5. 模型库与脚本
 
@@ -188,6 +190,7 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 | `consistency.py` | 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim） | 由 `verify_b.py --phase paper` 自动调用 |
 | `freeze_stamp.py` | 生成 `% frozen-source: <path> sha256:<hex>` 溯源戳 | `python freeze_stamp.py 求解/问题1/结果/表5.csv` |
 | `verify_b.py` | 12 项确定性门禁 | `python verify_b.py --root . --phase paper` |
+| `validate_skill.py` | 技能包体检：必需文件、B01–B20 连续、SKILL/thresholds/CHANGELOG 三方版本一致、文档引用落位、脚本可编译 | `python validate_skill.py`（改完包必跑） |
 
 **用脚本的规矩**：脚本结果必须进 `结果/` 与 `冻结数字.json`；论文写清版本与参数（层数、折射率来源、r 值、节点划分）；脚本只是计算器，物理假设仍要在推导章交代。
 
@@ -224,13 +227,15 @@ python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase review --json
 - [ ] B1+B4：`求解/数据参数映射.csv`（测点/参数/标定方法/置信区间）、留出段验证误差
 - [ ] B4：`求解/数据核检.md`（六项）、`求解/验证/回测.csv`（≥3 折）、`求解/验证/模型对比.csv`、`求解/验证/误差与区间.csv`
 - [ ] `求解/问题X/问题X_求解.py`（可运行）；B4 可复制 `templates/求解/问题X_时序求解.py` 改名后只改 DATA_PATH/TIME_COL/TARGET_COL
+- [ ] `求解/运行说明.md`（环境/依赖/运行顺序/随机种子/未运行项）与 `求解/requirements.txt`（只列实际 import 的第三方包，纯标准库保留注释）
 - [ ] `结果/*.csv`（含 ≥2 行、表头带"方案/方法/模型"的对比表；B4 可用 `验证/模型对比.csv` 顶替）、`图片/*.png`（DPI≥300 或 ≥1800 px）
 - [ ] B2：`求解/验证/网格无关性.csv`（三档网格相对变化 ≤2%）；B3：`求解/优化/Pareto.csv`（≥5 点）
 - [ ] `求解/冻结数字.json`（论文数字唯一来源）、`求解/进度.md`
 - [ ] `求解/claim映射表.csv`（"文中数字→冻结键"）；大表（≥12 数）与引文（≥3 数）已加 `frozen-source` 戳或 `manual`
 - [ ] `python "$SKILL_ROOT/scripts/verify_b.py" --root . --phase paper` 12 项全过（`consistency` 无 FAIL）
+- [ ] `python "$SKILL_ROOT/scripts/validate_skill.py"` 0 fail（改模板/脚本/阈值后必跑，防版本与引用漂移）
 - [ ] `论文/论文.tex`、`论文/论文.pdf`、`论文/论文.log`（0 处 `!` 错误）
-- [ ] `审稿/seat-{a,b,c}.json` + `审稿/修复记录.md`
+- [ ] `审稿/seat-{a,b,c}.json`（七维齐、权重对、每维带证据、`weighted_total` 与机器一致）+ `审稿/修复记录.md`
 - [ ] 交付摘要：题型、各问核心数值、比选/对比结论、编译状态、审稿结论
 
 ## 8. 失败降级

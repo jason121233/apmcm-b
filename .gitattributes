@@ -1,0 +1,11 @@
+# 跨平台统一换行：仓库内一律存 LF，Windows checkout 由 Git 按需转换
+* text=auto eol=lf
+
+# 二进制：不做文本归一化/合并
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.zip binary

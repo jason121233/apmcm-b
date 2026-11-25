@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 1.3.2 — 2026-11-25
+
+对照 C 题 `dsh-ultramath 0.7.3 → 0.7.4` 深度审查报告（35 条缺陷）逐条比对，只修 B 题同样中招的项。核心功能与判型口径不变。
+
+- **claim 搜索越界（C#11 同类）**：`consistency._check_claims` 原来 `solve_dir if exists else workspace.rglob`，论文放 `%TEMP%` 时会捡到机器上别人的 `letter_claims.csv` + `冻结数字.json` 而产生假通过/假冲突 → 新增 `_claim_roots`，只在 `求解/` 与论文目录搜，不再全 workspace 递归。
+- **读取编码与换行（C#9/#20/#25 同类）**：`verify_b.read_text` 与 `consistency._read_text` 原来只有 utf-8/utf-8-sig/gbk 且不归一行尾 → BOM → utf-8 → gb18030 → gbk → replace 的降级链，并把 `\r\n`/`\r` 统一成 `\n`（哈希戳与正则不再因 CRLF 失配）。
+- **坏阈值静默回落（C#8 同类）**：`load_cfg` 原来 `except JSONDecodeError: return DEFAULT_CFG`（`awardScore` 改坏仍按 85 判）→ 返回 `(cfg, warnings)`，缺节/非对象/坏 JSON 都进 `[WARN]` 与报告 `config_warnings`，不再假装读到了配置。
+- **`--root` 误判（C 同类）**：给错目录时列出候选 skill/project 根，而不是只说一句 invalid。
+- **摘要锚点（C#12 同类）**：原来只认 `\section*{Summary|Abstract|摘要}` 与 `abstract` 环境，`\vspace{1em}`、`\input{0.摘要.tex}` 的数字被算进摘要 → 加 `summary` 环境、独立 `摘要/abstract/summary` tex 纳入、剥掉版式命令参数。
+- **`\input` 不递归（C#13 同类）**：`check_numbers`/`check_figures` 表数/`consistency` 原来扫 `论文/**/*.tex` 全部，备份稿与旧草稿会让"数字出现过"假通过或假冲突 → `collect_paper_tex`/`_iter_tex_files` 从 `论文.tex|main.tex|paper.tex` 沿 `\input/\include` 递归，找不到主文件才退回全部。
+- **`\input` 文件名带点（C#13 同类）**：`\input{5.1.问题1建模}` 被 `Path.with_suffix` 切成 `5.1.问题1.tex`，递归直接断掉 → 非 `.tex` 结尾时直接拼 `.tex`（`5.1.问题1建模.tex`），显式带后缀的 `\include{chap2.tex}` 不再重复拼接。
+- **工作区解析（C#7 同类）**：`--root` 指向只放题面的目录、产物在 `<题号>/` 时原来直接报"不像项目" → 新增 `resolve_root`，根下唯一带 `求解/` 或 `论文/` 标记的子目录自动下沉并打 `[INFO]`；多个候选仍要求显式 `--root` 并列出候选。
+- **claim 列名歧义**：`文中位置,文中数字,冻结键` 这种表头原来把"第3段"当成文中数字，拿 3 与 `cd_opt` 比对造成假冲突 → 优先选含"数字"且不含位置/说明/来源的列，其次才是"文中/信中"。
+- **Phase 2.5 口径**：SKILL 写了分歧率判定但既无产物也无门禁 → 明确为人工流程，结论与仲裁证据写进 `审稿/修复记录.md`，不再暗示有机器判定。
+- **评分卡宽松（C#10 同类）**：原只查权重和、分数区间、`blocking`/`verdict`，一张 `{"model":{"score":100,"weight":1}}` 也能 100 分 → 现在强制七维键集（缺/多即 FAIL）、逐维权重等于 `review.dimensions`（±0.01）、每维证据 ≥4 字符（"good/bad/无"WARN）、`weighted_total` 与机器算差 >0.5 FAIL、卡内 `seat` 与文件名不符 FAIL、bool 不当分数、`award` 档要求无单维 < `awardDimensionFloor`（70），三席逐维分数全同 WARN"独立性存疑"。
+- **coding 只看目录（C#4 同类）**：原来只要全项目有一个 solver → 现在每个 `求解/问题*/` 目录都必须有自己的 `.py`（同一脚本覆盖多问就放 `问题1/`），并把该规则写进 SKILL §3 Phase 2 与 README 门禁表。
+- **流程断链（C#22 同类）**：`templates/论文/README.md` 让写 `运行说明.md`，但 SKILL 与门禁从不要求、也无模板 → 新增 `templates/求解/运行说明.md`（环境/依赖/运行顺序/随机种子/未运行项）与 `templates/求解/requirements.txt`，artifacts 缺失给 WARN，SKILL §3/§7 列明。
+- **版本载体与包体检（C#15/#24 同类）**：新增 `scripts/validate_skill.py`——必需文件清单、模型库 B01–B20 连续、`SKILL.md`/`thresholds.json`/`CHANGELOG.md` 三方版本一致、文档 `$SKILL_ROOT` 引用可落位、`.gitattributes` 存在、脚本逐个 `py_compile`；退出码 0/1/2，支持 `--json`。
+- **跨平台换行（C#26 同类）**：新增 `.gitattributes`（`* text=auto eol=lf`，二进制标记 png/jpg/pdf/ttf/otf/zip），不做全仓 renormalize 以免大 diff。
+- **口径文档同步**：评分卡模板与 B14"六维"→"七维"（表里本来就是 7 行）；B14 判定补"每维证据、85 且无单维 <70、三席全同 WARN"；SKILL §4 增第 ⑥ 条"评分卡七维契约"（五条 → 六条）；SKILL §3 Phase 4、§5.2 脚本表、§7 交付清单、README 门禁表/目录树同步。
+- **阈值落盘**：`values/thresholds.json` 的 `review` 节写入 `dimensions`（七维权重）与 `awardDimensionFloor`，`note` 改写为可执行口径（此前代码有值但 JSON 没有，改阈值的人看不到契约）。
+- **未变**：`test_consistency.py` 的 `if __name__` 本就在文件末尾；`templates/论文/README.md` 未提 `verify_template.py`（本包无此脚本）；`--expect` 不存在（`check_latex` 本就是上限语义）——C 报告对应条目不适用，未做无意义改动。
+- **测试**：新增 `scripts/tests/test_gates.py` 17 项（七维契约 8 项：合法卡/缺维/权重漂移/缺证据/bool/手填总分/串席/award 单维/三席全同；每问求解脚本 1 项；claim 越界与列名 2 项；`\input` 带点 2 项；工作区解析 3 项），全包 48 项全过。
+
 ## 1.3.1 — 2026-11-25
 
 全仓深度审查修复（逻辑矛盾 / 规则冲突 / 边界遗漏 / 参数不匹配 / 安全）。规则口径不变，只修缺陷。

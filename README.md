@@ -22,15 +22,16 @@ Copy-Item -Recurse -Force .\apmcm-b "$env:USERPROFILE\.dsh\skills\apmcm-b"
 
 ```
 apmcm-b/
-├── SKILL.md               # 入口：真题画像、判型（含 B1+B4 混合）、五阶段门禁、五条硬口径
+├── SKILL.md               # 入口：真题画像、判型（含 B1+B4 混合）、五阶段门禁、六条硬口径
 ├── 模型库/                # B01–B20（B01–B14 工程主轨 / B15–B20 数据副轨），按需读 1–3 篇
 ├── templates/
-│   ├── 求解/              # 框架设计（含真题参照）、推导、符号表、参数来源、数据核检、数据参数映射、降级声明、验证/优化表
+│   ├── 求解/              # 框架设计（含真题参照）、推导、符号表、参数来源、数据核检、数据参数映射、降级声明、验证/优化表、运行说明与 requirements
 │   │   └── 问题X_时序求解.py  # B4 纯标准库骨架：扩展窗回测 + 4 基线 + 指标表
-│   ├── 审稿/              # 三席盲评评分卡（六维，含工程可行性维）
+│   ├── 审稿/              # 三席盲评评分卡（七维，含工程可行性维）
 │   └── 论文/              # 中文赛 / 英文赛 LaTeX 模板 + 编译说明
 ├── scripts/
 │   ├── verify_b.py        # 12 项确定性门禁（退出码 0/1/2/3）
+│   ├── validate_skill.py  # 包体检：必需文件 / B01–B20 连续 / 三方版本一致 / 引用落位 / py_compile
 │   ├── consistency.py     # 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim）
 │   ├── freeze_stamp.py    # 生成 % frozen-source: <path> sha256:<hex> 溯源戳
 │   ├── tmm.py             # 多层膜 TMM：R/T/A/1-R 谱（2021/2025 类题；金属基底用 1-R 当发射率）
@@ -87,7 +88,7 @@ python scripts\verify_b.py --root . --phase paper
 
 | 检查 | 内容 | 阻断 |
 |---|---|---|
-| artifacts | 各阶段产物齐全；框架设计缺题型/核心量/递进表/命题树任一 FAIL、缺"真题参照"WARN；求解脚本 `py_compile`；结果 CSV 非空 | 是 |
+| artifacts | 各阶段产物齐全；框架设计缺题型/核心量/递进表/命题树任一 FAIL、缺"真题参照"WARN；**每个 `求解/问题X/` 都要有自己的 `.py`**、全项目 `py_compile`；结果 CSV 非空；`运行说明.md`/`requirements.txt` 缺失只 WARN | 是 |
 | placeholders | `\ph{}`、TODO、模板示例数字残留（`.tex` 注释行不计；TODO 类在 frame 阶段只告警；数据文件里的示例数字只告警） | 是 |
 | numbers | 论文数字与 `求解/冻结数字.json` 一致（支持千分位/科学计数法；摘要支持 `\section*{摘要}`） | 是（缺失）/ 接近不等给 WARN |
 | figures | PNG 有效 DPI ≥300，或宽度 ≥1800 px，或无 DPI 元数据且 ≥900 px；论文目录图 >12 / 表 >10 / 页 >25 给 WARN | 是（缺 Pillow 时 SKIP，退出码 3） |
@@ -98,7 +99,7 @@ python scripts\verify_b.py --root . --phase paper
 | engineering | 降级声明四字段、守恒残差 ≤2%、初值 ≥3 与算法 ≥2、Pareto ≥5 点（B3 必交，B1/B2 缺则 WARN）、网格无关性 ≤2%（B2 必交；B4 自动跳过） | 是（按题型） |
 | data | 数据核检六项、回测 ≥3 折（须有"折"列）、模型 ≥3（含基线）、指标列 ≥2、区间表；主模型未跑赢基线、缺失率 >30% 给 WARN；B1+B4 查数据→参数映射表 | 是（B4/混合） |
 | perf | 至少一张"方案/方法/模型对比"结果表（≥2 行；B4 可用 `验证/模型对比.csv`） | 是 |
-| review | 三席权重和 = 1、单席 <70 不通过、`blocking` 非空即 FAIL、同维席间差 >20 重评 | 是（review 阶段） |
+| review | 三席七维齐、每维权重等于契约、每维有证据、权重和 = 1、`weighted_total` 与机器算差 ≤0.5、卡内 `seat` 与文件名一致；单席 <70 不通过、`blocking` 非空或 `verdict=fail` 即 FAIL、同维席间差 >20 重评、一等奖档要求无单维 <70、三席逐维全同只 WARN | 是（review 阶段） |
 
 退出码：`0` 全过 / `1` 阻断 / `2` 参数或目录错误 / `3` 缺依赖（结果未验证，**不算通过**）。
 

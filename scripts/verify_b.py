@@ -57,6 +57,12 @@ PLACEHOLDER_PATTERNS = [
 # 模板里的演示数字（假值）：优先从技能模板 冻结数字.json 读取，缺失时才用内置表
 FALLBACK_SAMPLE_NUMBERS = ["0.281", "17.8", "0.042", "79.5", "86.2"]
 
+# 评分卡维度与权重契约：三席必须用同一套（预设/评分卡模板/门禁三方一致）
+REVIEW_DIMENSIONS = {
+    "summary": 0.10, "assumptions": 0.10, "model": 0.25, "results": 0.20,
+    "validation": 0.15, "engineering": 0.10, "writing": 0.10,
+}
+
 DEFAULT_CFG = {
     "compile": {"runs": 2, "maxErrorLines": 0},
     "numbers": {"maxMismatch": 0, "nearTolerance": 0.01},
@@ -92,7 +98,8 @@ DEFAULT_CFG = {
     },
     "figures": {"minDpi": 300, "minWidthPx": 900, "maxFigures": 12, "maxTables": 10, "maxPages": 25},
     "verification": {"gridIndependenceMaxRelChange": 0.02},
-    "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3},
+    "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3,
+               "awardDimensionFloor": 70, "dimensions": REVIEW_DIMENSIONS},
 }
 
 
@@ -124,12 +131,21 @@ def sample_hits(text: str, token: str) -> int:
 
 
 def read_text(path: Path) -> str:
-    for enc in ("utf-8", "utf-8-sig", "gbk"):
+    """读文本：BOM/UTF-8/GB18030/GBK 依次尝试，统一 CRLF/CR → LF。
+
+    行尾不归一化会让 `$` 锚点、逐行比较、哈希在不同机器上分叉（Windows
+    core.autocrlf=true 时磁盘是 CRLF）。
+    """
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
         try:
-            return path.read_text(encoding=enc)
+            text = path.read_text(encoding=enc)
+            break
         except (UnicodeDecodeError, LookupError):
             continue
-    return path.read_text(encoding="utf-8", errors="ignore")
+    if text is None:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def read_csv_rows(path: Path) -> list[dict[str, str]]:
@@ -149,20 +165,35 @@ def rel(path: Path, root: Path) -> str:
         return str(path)
 
 
-def load_cfg(skill_root: Path) -> dict:
+def load_cfg(skill_root: Path) -> tuple[dict, list[str]]:
+    """读 thresholds.json；文件坏了要出声，不能静默用默认值。
+
+    返回 (cfg, warnings)。坏文件/顶层非对象/关键节缺失都进 warnings，
+    由 main 打到 stderr 并写进 JSON 报告，避免"阈值改了但门禁还按旧数判"。
+    """
+    warnings: list[str] = []
     cfg_path = skill_root / "values" / "thresholds.json"
-    if cfg_path.is_file():
-        try:
-            data = json.loads(read_text(cfg_path))
-        except json.JSONDecodeError:
-            return DEFAULT_CFG
-        merged = {}
-        for key, val in DEFAULT_CFG.items():
-            merged[key] = dict(val)
-            if isinstance(data.get(key), dict):
-                merged[key].update(data[key])
-        return merged
-    return DEFAULT_CFG
+    if not cfg_path.is_file():
+        warnings.append(f"阈值文件不存在，已用内置默认值: {cfg_path}")
+        return DEFAULT_CFG, warnings
+    try:
+        data = json.loads(read_text(cfg_path))
+    except json.JSONDecodeError as exc:
+        warnings.append(f"阈值文件 JSON 损坏（{exc}），已用内置默认值；请修复后重跑")
+        return DEFAULT_CFG, warnings
+    if not isinstance(data, dict):
+        warnings.append("阈值文件顶层不是对象，已用内置默认值")
+        return DEFAULT_CFG, warnings
+    merged = {}
+    for key, val in DEFAULT_CFG.items():
+        merged[key] = dict(val)
+        if isinstance(data.get(key), dict):
+            merged[key].update(data[key])
+        elif key in data:
+            warnings.append(f"阈值节 {key} 不是对象，已忽略")
+        elif key not in ("$comment", "version"):
+            warnings.append(f"阈值缺节 {key}，已用内置默认值")
+    return merged, warnings
 
 
 class Report:
@@ -272,11 +303,23 @@ def check_artifacts(root: Path, phase: str, allow_missing: list[str], rep: Repor
                     "混合题附数据表，建议补 求解/数据核检.md（样本期/缺失/异常/泄漏）")
         need_any(["求解/冻结数字.json"], "frozen numbers")
         need_any(["求解/问题*/问题*_求解.py", "求解/问题*/*_求解.py"], "solver script")
+        # 每个 问题X/ 目录都要有自己的求解脚本，不能只交一问（C 题 coding 假通过同类）
+        for pdir in sorted((root / "求解").glob("问题*")):
+            if not pdir.is_dir():
+                continue
+            pys = sorted(p for p in pdir.rglob("*.py") if p.is_file())
+            if not pys:
+                rep.add("artifacts", "FAIL",
+                        f"{rel(pdir, root)} 缺求解脚本（每个问题一份 .py；同一脚本覆盖多问就放在问题1/）")
         for py in project_files(root, "求解/**/*.py"):
             try:
                 py_compile.compile(str(py), doraise=True)
             except py_compile.PyCompileError as exc:
                 rep.add("artifacts", "FAIL", f"py_compile 失败: {exc.msg.splitlines()[0][:120]}", rel(py, root))
+        for extra, why in (("求解/运行说明.md", "环境/依赖/运行命令/随机种子"),
+                           ("求解/requirements.txt", "第三方依赖清单（无依赖写注释即可）")):
+            if not (root / extra).is_file():
+                rep.add("artifacts", "WARN", f"{extra} missing（{why}）")
         result_csvs = sorted({p for pat in ("求解/问题*/结果/*.csv", "求解/问题*/结果/**/*.csv", "求解/结果/*.csv")
                               for p in project_files(root, pat)})
         if result_csvs:
@@ -327,6 +370,57 @@ def load_frozen(root: Path) -> dict[str, float]:
     return out
 
 
+def strip_tex_comments(text: str) -> str:
+    """逐行去掉未转义 % 之后的内容；保留行结构（行号不变）。"""
+    return "\n".join(strip_tex_comment(ln) for ln in text.splitlines())
+
+
+_INPUT_RE = re.compile(r"\\(?:input|include)\s*\{([^}]+)\}")
+
+
+def collect_paper_tex(paper_dir: Path) -> list[Path]:
+    """从主文件沿 \\input/\\include 递归收集论文 tex；找不到主文件才退回全部 .tex。
+
+    只扫全部 .tex 会把备份稿/旧版草稿里的数字也算进"论文里出现过"，
+    让 check_numbers 假通过；递归收集才是真正编译进 PDF 的文件集。
+    """
+    if not paper_dir.is_dir():
+        return []
+    main = None
+    for name in ("论文.tex", "main.tex", "paper.tex"):
+        candidate = paper_dir / name
+        if candidate.is_file():
+            main = candidate
+            break
+    if main is None:
+        tops = sorted(paper_dir.glob("*.tex"))
+        if len(tops) == 1:
+            main = tops[0]
+    if main is None:
+        return sorted(paper_dir.rglob("*.tex"))
+
+    seen: set[Path] = set()
+    out: list[Path] = []
+
+    def visit(path: Path) -> None:
+        try:
+            path = path.resolve()
+        except OSError:
+            return
+        if path in seen or not path.is_file() or path.suffix.lower() != ".tex":
+            return
+        seen.add(path)
+        out.append(path)
+        for match in _INPUT_RE.finditer(read_text(path)):
+            raw = match.group(1).strip()
+            # 不能用 with_suffix：`5.1.问题1建模` 会把 `.问题1建模` 当后缀，变成 `5.1.问题1.tex`
+            child = path.parent / (raw if raw.lower().endswith(".tex") else raw + ".tex")
+            visit(child)
+
+    visit(main)
+    return out or sorted(paper_dir.rglob("*.tex"))
+
+
 def strip_tex_comment(line: str) -> str:
     """去掉未转义 % 之后的内容（\\% 是正文百分号）。"""
     idx = 0
@@ -375,6 +469,14 @@ def check_placeholders(root: Path, rep: Report, phase: str = "paper") -> None:
         rep.add("placeholders", "PASS", "no placeholder or sample number left")
 
 
+# 摘要里这些命令的数字参数不是内容数字（\vspace{1em}、\input{0.摘要.tex} 等）
+_SUMMARY_NOISE = re.compile(
+    r"\\(?:vspace|hspace|setlength|addtolength|includegraphics|input|include"
+    r"|label|ref|eqref|pageref|cite|bibliography|bibliographystyle)\*?"
+    r"(?:\[[^\]]*\])?\{[^}]*\}"
+)
+
+
 def check_numbers(root: Path, rep: Report, allow_missing: list[str], cfg: dict) -> None:
     if "numbers" in allow_missing:
         rep.add("numbers", "WARN", "numbers check exempted by --allow-missing numbers")
@@ -383,18 +485,27 @@ def check_numbers(root: Path, rep: Report, allow_missing: list[str], cfg: dict) 
     if not frozen:
         rep.add("numbers", "FAIL", "求解/冻结数字.json missing or empty")
         return
-    tex_files = project_files(root, "论文/**/*.tex")
+    paper_dir = root / "论文"
+    tex_files = collect_paper_tex(paper_dir)
     if not tex_files:
         rep.add("numbers", "FAIL", "no .tex under 论文/ to compare numbers")
         return
-    corpus = "\n".join(read_text(p) for p in tex_files)
-    summary = corpus
+    # 注释里的数字不算"论文里出现过"；只统计真正编译进 PDF 的文件
+    corpus = "\n".join(strip_tex_comments(read_text(p)) for p in tex_files)
+    summary_parts: list[str] = []
     m = re.search(r"\\section\*?\{(?:Summary|Abstract|摘要)\}(.*?)(?:\\section|\\newpage)",
                   corpus, flags=re.S | re.I)
     if not m:
-        m = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", corpus, flags=re.S | re.I)
+        m = re.search(r"\\begin\{(?:abstract|summary)\}(.*?)\\end\{(?:abstract|summary)\}",
+                      corpus, flags=re.S | re.I)
     if m:
-        summary = m.group(1)
+        summary_parts.append(m.group(1))
+    # 单独成文件的摘要（\input{0.摘要.tex} / abstract.tex）也纳入摘要口径
+    for p in tex_files:
+        if re.search("摘要|abstract|summary", p.stem, re.I):
+            summary_parts.append(strip_tex_comments(read_text(p)))
+    summary = "\n".join(summary_parts) if summary_parts else corpus
+    summary = _SUMMARY_NOISE.sub(" ", summary)
     tokens = numeric_tokens(corpus)
     summary_tokens = numeric_tokens(summary)
     near_tol = float(cfg.get("numbers", {}).get("nearTolerance", 0.01))
@@ -469,7 +580,7 @@ def check_figures(root: Path, rep: Report, allow_missing: list[str], cfg: dict) 
     if paper_figs and len(paper_figs) > limit:
         rep.add("figures", "WARN", f"论文目录 {len(paper_figs)} 张图 > 配额 {limit} 张（多余挪附录）")
     table_limit = cfg["figures"].get("maxTables", 10)
-    tex_corpus = "\n".join(read_text(p) for p in project_files(root, "论文/**/*.tex"))
+    tex_corpus = "\n".join(strip_tex_comments(read_text(p)) for p in collect_paper_tex(root / "论文"))
     table_count = len(re.findall(r"\\begin\{(?:table\*?|longtable)\}", tex_corpus))
     if table_count > table_limit:
         rep.add("figures", "WARN", f"论文 {table_count} 张表 > 配额 {table_limit} 张（原始数据表挪附录）")
@@ -966,6 +1077,8 @@ def check_consistency(root: Path, rep: Report, cfg: dict) -> None:
 
 
 def _to_float_or_none(raw) -> float | None:
+    if isinstance(raw, bool):          # True/False 不是分数
+        return None
     try:
         return float(raw)
     except (TypeError, ValueError):
@@ -976,12 +1089,16 @@ def check_review(root: Path, rep: Report, cfg: dict) -> None:
     seats = project_files(root, "审稿/seat-*.json")
     floor = cfg["review"].get("floor", 70)
     award = cfg["review"].get("awardScore", 85)
+    dim_floor = cfg["review"].get("awardDimensionFloor", 70)
     spread_lim = cfg["review"].get("spreadRecheck", 20)
     need_seats = int(cfg["review"].get("seats", 3))
+    canon = cfg["review"].get("dimensions", REVIEW_DIMENSIONS)
+    if not isinstance(canon, dict) or not canon:
+        canon = REVIEW_DIMENSIONS
     if len(seats) < need_seats:
         rep.add("review", "FAIL", f"need {need_seats} seat scorecards, found {len(seats)}")
         return
-    totals = []
+    totals, signatures = [], []
     per_dim: dict[str, list[float]] = {}
     for p in seats[:need_seats]:
         seat = p.stem.replace("seat-", "")
@@ -993,11 +1110,23 @@ def check_review(root: Path, rep: Report, cfg: dict) -> None:
         if not isinstance(data, dict):
             rep.add("review", "FAIL", "scorecard must be a JSON object", rel(p, root))
             continue
+        if data.get("seat") not in (None, "") and str(data.get("seat")).lower() != seat.lower():
+            rep.add("review", "FAIL", f"卡内 seat={data.get('seat')} 与文件名 seat-{seat}.json 不一致", rel(p, root))
+            continue
         dims = data.get("dimensions")
         if not isinstance(dims, dict) or not dims:
             rep.add("review", "FAIL", "dimensions missing", rel(p, root))
             continue
+        missing = [k for k in canon if k not in dims]
+        extra = [k for k in dims if k not in canon]
+        if missing or extra:
+            rep.add("review", "FAIL",
+                    "维度必须恰为 " + "/".join(canon) +
+                    (f"；缺 {','.join(missing)}" if missing else "") +
+                    (f"；多 {','.join(extra)}" if extra else ""), rel(p, root))
+            continue
         wsum, total, bad = 0.0, 0.0, []
+        scores: dict[str, float] = {}
         for name, d in dims.items():
             if not isinstance(d, dict):
                 bad.append(f"{name}: not an object")
@@ -1007,11 +1136,19 @@ def check_review(root: Path, rep: Report, cfg: dict) -> None:
             if w is None or s is None:
                 bad.append(f"{name}: weight/score not numeric")
                 continue
+            if abs(w - float(canon[name])) > 0.01:
+                bad.append(f"{name}: weight {w:.2f} != 契约 {float(canon[name]):.2f}")
             wsum += w
             total += s * w
+            scores[name] = s
             per_dim.setdefault(str(name), []).append(s)
             if not 0 <= s <= 100:
                 bad.append(f"{name}: score {s:g} out of 0-100")
+            ev = d.get("evidence")
+            if not isinstance(ev, str) or len(ev.strip()) < 4:
+                bad.append(f"{name}: 缺证据（每维至少一条文件+位置+原文）")
+            elif ev.strip().lower() in {"good", "bad", "ok", "无", "n/a"}:
+                rep.add("review", "WARN", f"{name}: 证据只写了『{ev.strip()}』", rel(p, root))
         if bad:
             rep.add("review", "FAIL", "; ".join(bad), rel(p, root))
             continue
@@ -1022,9 +1159,20 @@ def check_review(root: Path, rep: Report, cfg: dict) -> None:
             rep.add("review", "FAIL", f"seat {seat} 有科学错误 BLOCK: {str(blocking[0])[:80]}", rel(p, root))
         if str(data.get("verdict", "")).lower() == "fail":
             rep.add("review", "FAIL", f"seat {seat} verdict=fail", rel(p, root))
+        reported = _to_float_or_none(data.get("weighted_total"))
+        if reported is not None and abs(reported - total) > 0.5:
+            rep.add("review", "FAIL",
+                    f"seat {seat} 手填 weighted_total={reported:g} 与机器算的 {total:.1f} 不符",
+                    rel(p, root))
         totals.append(total)
+        signatures.append(tuple(sorted((k, round(v, 1)) for k, v in scores.items())))
+        low = [f"{k}={v:g}" for k, v in scores.items() if v < dim_floor]
         if total < floor:
             rep.add("review", "FAIL", f"seat {seat} weighted total {total:.1f} < {floor}", rel(p, root))
+        elif total >= award and low:
+            rep.add("review", "WARN",
+                    f"seat {seat} weighted total {total:.1f} 达 award 档，但单维 <{dim_floor}: "
+                    + ", ".join(low) + "；该席按 pass 档并要求补证据", rel(p, root))
         elif total >= award:
             rep.add("review", "PASS", f"seat {seat} weighted total {total:.1f} (award band)", rel(p, root))
         else:
@@ -1034,9 +1182,27 @@ def check_review(root: Path, rep: Report, cfg: dict) -> None:
             if len(vals) >= 2 and max(vals) - min(vals) > spread_lim]
     if wide:
         rep.add("review", "WARN", "同维席间差 > " + str(spread_lim) + ": " + "; ".join(wide[:5]) + "；对应维度补证据重评")
+    # 三席分数逐维完全一致 → 独立性存疑（可能是复制粘贴，不是盲评）
+    if len(signatures) >= 2 and len(set(signatures)) == 1:
+        rep.add("review", "WARN", "三席逐维分数完全一致，独立性存疑：确认三份是独立盲评而不是复制")
 
 
 # ---------------------------------------------------------------- main
+def resolve_root(raw: str | Path) -> tuple[Path | None, str]:
+    """按 求解/ 与 论文/ 标记定工作区；根下只有唯一带标记的子目录时自动下沉一层。"""
+    root = Path(raw).resolve()
+    if not root.is_dir():
+        return None, f"root not found: {root}"
+    if (root / "求解").is_dir() or (root / "论文").is_dir():
+        return root, ""
+    cands = [d for d in sorted(root.iterdir())
+             if d.is_dir() and ((d / "求解").is_dir() or (d / "论文").is_dir())]
+    if len(cands) == 1:
+        return cands[0], f"auto-selected {cands[0].name}/（{root.name}/ 只放题面，产物在子目录）"
+    hint = "；候选: " + ", ".join("--root " + c.name for c in cands[:5]) if cands else ""
+    return None, f"{root} does not look like a project (no 求解/ or 论文/){hint}"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="APMCM B-problem deterministic gates")
     ap.add_argument("--root", default=".", help="project root (writable workspace)")
@@ -1047,16 +1213,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
-    root = Path(args.root).resolve()
-    if not root.is_dir():
-        print(f"[ERROR] root not found: {root}", file=sys.stderr)
+    root, root_note = resolve_root(args.root)
+    if root is None:
+        print(f"[ERROR] {root_note}", file=sys.stderr)
         return 2
-    if not (root / "求解").is_dir() and not (root / "论文").is_dir():
-        print(f"[ERROR] {root} does not look like a project (no 求解/ or 论文/); "
-              f"pass --root .. if products live one level up", file=sys.stderr)
-        return 2
+    if root_note:
+        print(f"[INFO] {root_note}", file=sys.stderr)
 
-    cfg = load_cfg(Path(__file__).resolve().parent.parent)
+    cfg, cfg_warnings = load_cfg(Path(__file__).resolve().parent.parent)
+    for msg in cfg_warnings:
+        print(f"[WARN] {msg}", file=sys.stderr)
     rep = Report()
     phase = args.phase
     # (检查名, 起始阶段, 执行函数)：早于起始阶段只记 SKIP，避免 frame 阶段被后期产物误伤
@@ -1087,6 +1253,7 @@ def main(argv: list[str] | None = None) -> int:
         "phase": phase,
         "type": detect_type(root),
         "summary": {"total": len(rep.items), "fail": len(rep.fails()), "warn": len(rep.warns())},
+        "config_warnings": cfg_warnings,
         "items": rep.items,
     }
     payload = json.dumps(report, ensure_ascii=False, indent=2)
@@ -1103,6 +1270,8 @@ def main(argv: list[str] | None = None) -> int:
             path = f"  ({item['path']})" if item["path"] else ""
             print(f"[{item['level']}] {item['check']}: {item['message']}{path}")
         print(f"summary: {len(rep.items)} items, {len(rep.fails())} fail, {len(rep.warns())} warn")
+        for msg in cfg_warnings:
+            print(f"[WARN] {msg}")
 
     if rep.fails():
         return 1
