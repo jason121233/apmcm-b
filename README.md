@@ -30,8 +30,9 @@ apmcm-b/
 │   ├── 审稿/              # 三席盲评评分卡（七维，含工程可行性维）
 │   └── 论文/              # 中文赛 / 英文赛 LaTeX 模板 + 编译说明
 ├── scripts/
-│   ├── verify_b.py        # 12 项确定性门禁（退出码 0/1/2/3）
+│   ├── verify_b.py        # 13 项确定性门禁（退出码 0/1/2/3）
 │   ├── validate_skill.py  # 包体检：必需文件 / B01–B20 连续 / 三方版本一致 / 引用落位 / py_compile
+│   ├── ai_taste.py        # 文风体检：AI 套话 / 连接词 / 句式 / 段落均匀度（中英文自动选语言）
 │   ├── consistency.py     # 跨位置一致性六判据（措辞/区间/溯源/引文/表格/claim）
 │   ├── freeze_stamp.py    # 生成 % frozen-source: <path> sha256:<hex> 溯源戳
 │   ├── tmm.py             # 多层膜 TMM：R/T/A/1-R 谱（2021/2025 类题；金属基底用 1-R 当发射率）
@@ -55,6 +56,9 @@ python "$env:USERPROFILE\.dsh\skills\apmcm-b\scripts\verify_b.py" --root <项目
 
 # 4. 论文写完（最严格）
 python "$env:USERPROFILE\.dsh\skills\apmcm-b\scripts\verify_b.py" --root <项目目录> --phase paper
+
+# 5. 文风单独体检（paper 门会自动跑；正文确实过短才用 --soft aiTaste）
+python "$env:USERPROFILE\.dsh\skills\apmcm-b\scripts\ai_taste.py" --dir <项目目录>\论文
 ```
 
 ## 计算脚本（工程主轨）
@@ -94,6 +98,7 @@ python scripts\verify_b.py --root . --phase paper
 | figures | PNG 有效 DPI ≥300，或宽度 ≥1800 px，或无 DPI 元数据且 ≥900 px；论文目录图 >12 / 表 >10 / 页 >25 给 WARN | 是（缺 Pillow 时 SKIP，退出码 3） |
 | latex | `论文.log` 中 `!` 错误行 = 0、交叉引用无 undefined；缺 `.aux` 提示未跑第二遍 | 是 |
 | consistency | 论文与 `求解/` 的六类跨位置冲突：绝对化措辞与 <95% 同句、区间算术、`frozen-source` 哈希（仅限项目根内）、大表/引文溯源、claim 映射表 | 是 |
+| aiTaste | 中英文自动选语言（中文 ≥200 字 / 英文 ≥200 词）：AI 套话 24 条（英文）/20 条（中文）、句首连接词 >8 次、句式/整句重复、段落过于均匀，四类扣分后 <80 FAIL；正文过短 SKIP | 是（paper 阶段） |
 | units | 符号表 ≥8 行且含单位/量纲列 | 是 |
 | params | 参数来源表 ≥10 行、来源合法、"假设"≤30%（B4 自动跳过） | 是 |
 | engineering | 降级声明四字段、守恒残差 ≤2%、初值 ≥3 与算法 ≥2、Pareto ≥5 点（B3 必交，B1/B2 缺则 WARN）、网格无关性 ≤2%（B2 必交；B4 自动跳过） | 是（按题型） |
@@ -101,7 +106,7 @@ python scripts\verify_b.py --root . --phase paper
 | perf | 至少一张"方案/方法/模型对比"结果表（≥2 行；B4 可用 `验证/模型对比.csv`） | 是 |
 | review | 三席七维齐、每维权重等于契约、每维有证据、权重和 = 1、`weighted_total` 与机器算差 ≤0.5、卡内 `seat` 与文件名一致；单席 <70 不通过、`blocking` 非空或 `verdict=fail` 即 FAIL、同维席间差 >20 重评、一等奖档要求无单维 <70、三席逐维全同只 WARN | 是（review 阶段） |
 
-退出码：`0` 全过 / `1` 阻断 / `2` 参数或目录错误 / `3` 缺依赖（结果未验证，**不算通过**）。
+退出码：`0` 全过 / `1` 阻断 / `2` 参数或目录错误 / `3` 缺依赖（结果未验证，**不算通过**）。`--soft <检查>` 仅 `paper` 阶段：该检查 FAIL 降 WARN、证据照打；其他阶段传 `--soft` 直接退出码 2（请用 `--skip`）。
 
 ## 环境
 

@@ -22,9 +22,9 @@ REQUIRED_FILES = [
     "values/thresholds.json",
     "scripts/verify_b.py", "scripts/consistency.py", "scripts/freeze_stamp.py",
     "scripts/tmm.py", "scripts/gci.py", "scripts/thermal_network.py",
-    "scripts/pareto_tools.py", "scripts/validate_skill.py",
-    "scripts/tests/test_consistency.py",
-    "scripts/tests/test_gates.py",
+    "scripts/pareto_tools.py", "scripts/validate_skill.py", "scripts/ai_taste.py",
+    "scripts/tests/test_consistency.py", "scripts/tests/test_gates.py",
+    "scripts/tests/test_ai_taste.py",
     "templates/求解/冻结数字.json", "templates/求解/参数来源表.csv",
     "templates/求解/符号与单位表.md", "templates/求解/数据核检.md",
     "templates/求解/降级声明.md", "templates/求解/进度.md",
@@ -104,7 +104,8 @@ def check(root: Path) -> tuple[list[str], list[str]]:
     # SKILL 里引用的脚本必须存在
     for name in sorted(set(re.findall(r"`([A-Za-z_][A-Za-z0-9_]*\.py)`", read_text(root / "SKILL.md")))):
         if name in ("verify_b.py", "consistency.py", "freeze_stamp.py", "tmm.py",
-                    "gci.py", "thermal_network.py", "pareto_tools.py", "validate_skill.py"):
+                    "gci.py", "thermal_network.py", "pareto_tools.py", "validate_skill.py",
+                    "ai_taste.py"):
             if not (root / "scripts" / name).is_file():
                 fails.append(f"SKILL 引用的脚本不存在: scripts/{name}")
         elif (root / "templates" / "求解" / name).exists():

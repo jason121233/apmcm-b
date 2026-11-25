@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """apmcm-b :: verify_b.py
 
-APMCM B 题确定性门禁（12 项）：产物齐全与可编译、占位残留、论文数字一致、图片 DPI 与
+APMCM B 题确定性门禁（13 项）：产物齐全与可编译、占位残留、论文数字一致、图片 DPI 与
 图表/页数配额、LaTeX 日志、符号单位表、参数来源分级、工程项（降级声明/守恒残差/
-初值与算法/Pareto/网格无关性）、方案对比表、B4 数据项、跨位置一致性、三席评分卡。
+初值与算法/Pareto/网格无关性）、方案对比表、B4 数据项、跨位置一致性、文风体检、
+三席评分卡。
 
 用法：
   python verify_b.py --root . --phase paper
   python verify_b.py --root .. --phase review --json
   python verify_b.py --root . --phase solve --allow-missing units
+  python verify_b.py --root . --phase paper --soft aiTaste   # 只降级该检查，仍打印证据
 
 退出码：0 全过 / 1 有阻断项 / 2 参数或工作区错误 / 3 缺依赖（结果未验证）
 阈值唯一来源：../values/thresholds.json（缺省回退到 DEFAULT_CFG）。
@@ -35,11 +37,20 @@ except (ImportError, SyntaxError) as exc:  # 缺失或语法损坏都给可读�
 else:
     _CONSISTENCY_IMPORT_ERROR = ""
 
+try:
+    import ai_taste as _ai_taste
+except (ImportError, SyntaxError) as exc:
+    _ai_taste = None
+    _AI_TASTE_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+else:
+    _AI_TASTE_IMPORT_ERROR = ""
+
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 
 PHASES = {"frame": 1, "solve": 2, "paper": 3, "review": 4}
 ALL_CHECKS = ["artifacts", "placeholders", "numbers", "figures", "latex",
-              "units", "params", "engineering", "perf", "data", "consistency", "review"]
+              "units", "params", "engineering", "perf", "data", "consistency",
+              "aiTaste", "review"]
 
 TEXT_SUFFIX = {".md", ".tex", ".csv", ".json", ".py", ".txt"}
 # 数据类文件里的"模板示例数字"只告警：真实结果完全可能恰好等于示例值
@@ -100,6 +111,14 @@ DEFAULT_CFG = {
     "verification": {"gridIndependenceMaxRelChange": 0.02},
     "review": {"awardScore": 85, "floor": 70, "spreadRecheck": 20, "seats": 3,
                "awardDimensionFloor": 70, "dimensions": REVIEW_DIMENSIONS},
+    "aiTaste": {
+        "minScore": 80, "zhMinChars": 200, "enMinWords": 200,
+        "phrasePenaltyEn": 6, "phrasePenaltyZh": 4, "phraseCap": 60,
+        "connectorFree": 8, "connectorPenalty": 2, "connectorCap": 20,
+        "repeatCap": 45, "paragraphPenalty": 10,
+        "enParagraphMinWords": 25, "enParagraphStd": 15,
+        "zhParagraphMinChars": 80, "zhParagraphStd": 50,
+    },
 }
 
 
@@ -1076,6 +1095,34 @@ def check_consistency(root: Path, rep: Report, cfg: dict) -> None:
         rep.add("consistency", "PASS", detail)
 
 
+def check_ai_taste(root: Path, rep: Report, cfg: dict) -> None:
+    """文风体检：AI 套话/连接词/句式/段落均匀度（中英文自动选语言）。"""
+    if _ai_taste is None:
+        rep.add("aiTaste", "FAIL",
+                "ai_taste.py 缺失或损坏，无法执行文风检查"
+                + (f": {_AI_TASTE_IMPORT_ERROR}" if _AI_TASTE_IMPORT_ERROR else ""))
+        return
+    paper_dir = root / "论文"
+    files = collect_paper_tex(paper_dir)
+    if not files:
+        rep.add("aiTaste", "SKIP", "no 论文/*.tex")
+        return
+    try:
+        result = _ai_taste.analyze_files(files, cfg.get("aiTaste"))
+    except Exception as exc:  # noqa: BLE001 - 门禁要给出可读错误而不是崩栈
+        rep.add("aiTaste", "FAIL", f"ai_taste crashed: {exc}")
+        return
+    status = str(result.get("status", "FAIL"))
+    detail = str(result.get("detail", ""))
+    if status == "SKIP":
+        rep.add("aiTaste", "SKIP", detail)
+    elif status == "FAIL":
+        issues = "；".join(result.get("issues", [])[:4]) or "无扣分明细"
+        rep.add("aiTaste", "FAIL", f"{detail}；{issues}", rel(files[0], root))
+    else:
+        rep.add("aiTaste", "PASS", detail, rel(files[0], root))
+
+
 def _to_float_or_none(raw) -> float | None:
     if isinstance(raw, bool):          # True/False 不是分数
         return None
@@ -1210,8 +1257,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", nargs="?", const="-", default=None, help="write JSON report; no value = stdout")
     ap.add_argument("--allow-missing", nargs="*", default=[], choices=["compile", "numbers", "units", "figures"])
     ap.add_argument("--skip", nargs="*", default=[], choices=ALL_CHECKS, help="checks to skip")
+    ap.add_argument("--soft", nargs="*", default=[], choices=ALL_CHECKS,
+                    help="paper 阶段把指定检查的 FAIL 降为 WARN（仍打印证据，退出码不受影响）")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
+
+    if args.soft and args.phase != "paper":
+        print("[ERROR] --soft 仅 paper 阶段支持（其他阶段请用 --skip）", file=sys.stderr)
+        return 2
 
     root, root_note = resolve_root(args.root)
     if root is None:
@@ -1238,6 +1291,7 @@ def main(argv: list[str] | None = None) -> int:
         ("figures", "paper", lambda: check_figures(root, rep, args.allow_missing, cfg)),
         ("latex", "paper", lambda: check_latex(root, rep, args.allow_missing, cfg)),
         ("consistency", "paper", lambda: check_consistency(root, rep, cfg)),
+        ("aiTaste", "paper", lambda: check_ai_taste(root, rep, cfg)),
         ("review", "review", lambda: check_review(root, rep, cfg)),
     ]
     for name, start, fn in checks:
@@ -1248,12 +1302,20 @@ def main(argv: list[str] | None = None) -> int:
         else:
             fn()
 
+    # --soft：只降级指定检查，证据仍打印；不改变"该检查确实跑了"的事实
+    for soft in getattr(args, "soft", []):
+        for item in rep.items:
+            if item["check"] == soft and item["level"] == "FAIL":
+                item["level"] = "WARN"
+                item["message"] = "[soft] " + item["message"]
+
     report = {
         "root": str(root),
         "phase": phase,
         "type": detect_type(root),
         "summary": {"total": len(rep.items), "fail": len(rep.fails()), "warn": len(rep.warns())},
         "config_warnings": cfg_warnings,
+        "soft": args.soft,
         "items": rep.items,
     }
     payload = json.dumps(report, ensure_ascii=False, indent=2)
