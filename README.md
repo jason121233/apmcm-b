@@ -2,6 +2,9 @@
 
 **给 DSH 的 B 题专用技能，按真题分布准备：工程器物为主，数据统计为辅。** 先判型（单场器件 / 多物理场 / 布局系统 / 数据题 / 混合），再按「框架 → 求解 → 论文 → 评审」推进；参数来源、降级声明、多目标口径和防泄漏都有脚本检查。
 
+> [!WARNING]
+> **不能直接用于竞赛提交。** 本技能是流程、模板与检查工具，不生产可直接提交的参赛作品。生成的文字、代码、图表与论文必须由参赛者独立理解、复核、重算并改写完善；直接提交生成内容可能违反竞赛规则与学术诚信要求。各赛事对 AI 工具的规定不同，**使用前请以当届官方规则为准**。
+
 [快速开始](#快速开始) · [English](#english)
 
 ## 为什么 B 题按"工程题"准备
@@ -143,10 +146,19 @@ python scripts/thermal_network.py --nodes 求解/nodes.csv --links 求解/links.
 
 赛道偏工程，纯数据题的覆盖面有限；不承诺 CFD–FEA 强耦合、实时控制、超高维全局优化。具体降级路径见 `SKILL.md`。
 
+## 合规使用与免责声明
+
+- **仅限非商业用途。** 采用 PolyForm Noncommercial 1.0.0：个人学习、教学、科研与非营利组织内部使用均可；任何商业用途需事先获得作者书面授权。
+- **不得直接提交竞赛。** 生成内容必须经过独立复核与完善，作者不对直接提交、伪造数据或违反赛规的后果负责。
+- **遵守赛事规则。** 请核对当届 APMCM 关于 AI 工具、原创性与引用规范的要求，需要声明时如实声明。
+- **第三方版权。** 赛题、附件、获奖论文与 LaTeX 模板归各自权利人；本仓库不附带受版权保护的赛题与论文。
+
 ## 许可
 
-MIT License。见 [LICENSE](LICENSE)。
+源码公开，非商业使用。完整条款见 [LICENSE](LICENSE)（PolyForm Noncommercial 1.0.0）。
+
+> 禁止商用的许可证不属于 OSI 定义的"开源许可证"，更准确的说法是 **source-available（源码公开）**。如需商用，请先联系作者获取商业授权。
 
 ## English
 
-**apmcm-b** is an APMCM (Asia-Pacific Mathematical Contest in Modeling) Problem B skill for DeepSeek Harness. It follows the real distribution of Problem B — mostly engineering devices and multiphysics, with a data-analysis branch — and drives a four-stage workflow (frame → solve → paper → review). It ships 20 method notes, LaTeX templates, deterministic gates (`verify_b.py`), and pure-standard-library tools for multilayer TMM, grid convergence, thermal networks and Pareto analysis. The notes and scripts also work standalone. MIT licensed.
+**apmcm-b** is an APMCM (Asia-Pacific Mathematical Contest in Modeling) Problem B skill for DeepSeek Harness. It follows the real distribution of Problem B — mostly engineering devices and multiphysics, with a data-analysis branch — and drives a four-stage workflow (frame → solve → paper → review). It ships 20 method notes, LaTeX templates, deterministic gates (`verify_b.py`), and pure-standard-library tools for multilayer TMM, grid convergence, thermal networks and Pareto analysis. The notes and scripts also work standalone. **Do not submit generated work directly to a contest** — outputs must be independently reviewed and rewritten. Source-available under the PolyForm Noncommercial License 1.0.0; commercial use requires a separate license.
